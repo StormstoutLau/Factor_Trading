@@ -1,195 +1,130 @@
 """
-Page 1: Overview Dashboard
-==========================
-Key metrics, system status, agent summary, and quick actions.
+Page 1: Run Overview
+====================
+
+U-UI-1：数据来自真实 run 产物（快照 / 交易 / trace / manifest）；
+缺失分项显式标注「未采集」，不以 0 代替。
 """
 
 from __future__ import annotations
 
-import streamlit as st
+from typing import Any
+
 import pandas as pd
-import numpy as np
-from datetime import datetime
+import streamlit as st
+
+from web.streamlit_app import data
+from web.streamlit_app.run_context import (
+    fmt_exp,
+    fmt_money,
+    fmt_pct,
+    metric_card,
+    require_run,
+    show_gaps,
+)
+
+
+def _order_table(order_summary: dict[str, Any]) -> pd.DataFrame:
+    status_counts: dict[str, int] = order_summary.get("status_counts") or {}
+    reject_counts: dict[str, int] = order_summary.get("reject_counts") or {}
+    rows: list[dict[str, object]] = []
+    for name, count in sorted(status_counts.items(), key=lambda item: -int(item[1])):
+        rows.append({"类型": "订单状态", "取值": name, "数量": count})
+    for name, count in sorted(reject_counts.items(), key=lambda item: -int(item[1])):
+        rows.append({"类型": "拒单原因", "取值": name, "数量": count})
+    if not rows:
+        return pd.DataFrame(columns=["类型", "取值", "数量"])
+    return pd.DataFrame(rows)
 
 
 def render() -> None:
-    st.caption("演示数据（demo），真实追溯请用 trace.html")
-    st.markdown('<div class="section-header">📋 System Overview</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-header">📋 Run Overview</div>', unsafe_allow_html=True)
+    run = require_run()
+    if run is None:
+        return
 
-    # ── Top Metrics Row ──────────────────────────────────────────────────────
-    col1, col2, col3, col4, col5 = st.columns(5)
+    metrics = data.metrics_of(run.snapshots)
+    orders = data.order_summary(run.trace_frames)
+    date_range = run.date_range()
 
+    total_return = metrics.get("total_return")
+    tone = "positive" if (total_return or 0) >= 0 else "negative"
+
+    col1, col2, col3, col4 = st.columns(4)
     with col1:
-        st.markdown(
-            """
-        <div class="metric-card">
-            <div class="metric-label">Framework Version</div>
-            <div class="metric-value">v3.2</div>
-        </div>
-        """,
-            unsafe_allow_html=True,
+        metric_card(
+            "日期区间",
+            f"{date_range[0]} ~ {date_range[1]}" if date_range else "未采集",
         )
-
     with col2:
-        st.markdown(
-            """
-        <div class="metric-card">
-            <div class="metric-label">Core Modules</div>
-            <div class="metric-value">27</div>
-        </div>
-        """,
-            unsafe_allow_html=True,
-        )
-
+        metric_card("快照数", f"{len(run.snapshots)}")
     with col3:
-        st.markdown(
-            """
-        <div class="metric-card">
-            <div class="metric-label">Agent Types</div>
-            <div class="metric-value">4</div>
-        </div>
-        """,
-            unsafe_allow_html=True,
-        )
-
+        metric_card("期末 NAV", fmt_money(metrics.get("final_value")))
     with col4:
-        st.markdown(
-            """
-        <div class="metric-card">
-            <div class="metric-label">Risk Dimensions</div>
-            <div class="metric-value">5</div>
-        </div>
-        """,
-            unsafe_allow_html=True,
-        )
+        metric_card("累计收益", fmt_pct(total_return), tone=tone)
 
+    col5, col6, col7, col8 = st.columns(4)
     with col5:
-        st.markdown(
-            """
-        <div class="metric-card">
-            <div class="metric-label">Tests Passing</div>
-            <div class="metric-value positive">245</div>
-        </div>
-        """,
-            unsafe_allow_html=True,
+        metric_card("订单", str(orders.get("orders", "未采集")))
+    with col6:
+        metric_card("成交", str(orders.get("fills", "未采集")))
+    with col7:
+        metric_card("成交额", fmt_money(orders.get("fill_amount")))
+    with col8:
+        metric_card(
+            "对齐残差",
+            fmt_exp(run.residual) if run.residual is not None else "未采集",
+            tone="positive" if run.alignment_ok else "negative",
         )
 
-    # ── Architecture Overview ─────────────────────────────────────────────────
-    st.markdown('<div class="section-header">🏗️ Architecture</div>', unsafe_allow_html=True)
+    # ── Run 身份 ──────────────────────────────────────────────────────────────
+    st.markdown('<div class="section-header">🪪 Run 身份</div>', unsafe_allow_html=True)
+    identity = pd.DataFrame(
+        [
+            {"项": "目录", "值": run.name},
+            {"项": "git commit", "值": run.git_commit() or "未采集"},
+            {"项": "input_fingerprint", "值": run.fingerprint() or "未采集"},
+            {
+                "项": "trace schema",
+                "值": str(run.trace_payload.get("schema_version", "未采集")),
+            },
+            {
+                "项": "trace 核心产物",
+                "值": "齐全" if run.trace_core_ok else "缺失（见下方缺口）",
+            },
+        ]
+    )
+    st.dataframe(identity, use_container_width=True, hide_index=True)
 
-    col_left, col_right = st.columns([3, 2])
+    # ── 订单分布 ──────────────────────────────────────────────────────────────
+    st.markdown('<div class="section-header">📦 订单与拒单分布</div>', unsafe_allow_html=True)
+    table = _order_table(orders)
+    if table.empty:
+        st.caption("未采集：trace_order.csv 缺失或为空。")
+    else:
+        st.dataframe(table, use_container_width=True, hide_index=True)
 
-    with col_left:
+    # ── 架构（静态描述，非运行数据）───────────────────────────────────────────
+    with st.expander("🏗️ 框架分层（静态说明，非运行数据）", expanded=False):
         st.code(
             """
 ┌──────────────────────────────────────────────────────┐
 │                  APPLICATION LAYER                    │
-│  CLI Runner  │  Streamlit Dashboard  │  Jupyter      │
+│  CLI Runner  │  Streamlit Dashboard  │  trace.html    │
 ├──────────────────────────────────────────────────────┤
 │               ANALYTICS & AGENTS LAYER                │
-│  Multi-Agent  │  Walk-Forward  │  Brinson Attribution │
+│  Lifecycle / OOS  │  Virtual Account  │  Attribution  │
 ├──────────────────────────────────────────────────────┤
 │                  CORE ENGINE LAYER                    │
-│  Engine V2  │  Factor Pipeline  │  Portfolio Optimizer│
-│  Execution  │  Risk Monitor(5D) │  Guard Pipeline     │
+│  Engine V2  │  Factor Pipeline  │  Optimizer (BL/HRP) │
+│  Execution  │  Risk Overlay     │  Safety Guards      │
 ├──────────────────────────────────────────────────────┤
 │                     DATA LAYER                        │
-│  DataManager  │  Factor_DB(Parquet) │  Stock Filter   │
+│  DataManager  │  Factor_DB(Parquet) │  Trace Collector│
 └──────────────────────────────────────────────────────┘
-        """,
+            """,
             language=None,
         )
+        st.caption("运行数据全部来自左侧所选 run 目录；本块仅描述代码分层，不含运行数字。")
 
-    with col_right:
-        st.markdown("### Core Modules")
-        modules = pd.DataFrame(
-            {
-                "Module": [
-                    "BacktestEngine",
-                    "FactorPipeline",
-                    "PortfolioOptimizer",
-                    "ExecutionSim",
-                    "RiskMonitor",
-                    "WalkForward",
-                    "GuardPipeline",
-                    "EventLog",
-                    "PluginSystem",
-                ],
-                "Status": ["✅", "✅", "✅", "✅", "✅", "✅", "✅", "✅", "✅"],
-                "Version": ["v2", "v3", "v2", "v2", "v3", "v2", "v2", "v2", "v2"],
-            }
-        )
-        st.dataframe(modules, use_container_width=True, hide_index=True)
-
-    # ── Agent System Status ───────────────────────────────────────────────────
-    st.markdown('<div class="section-header">🤖 Multi-Agent System</div>', unsafe_allow_html=True)
-
-    col_a, col_b, col_c, col_d = st.columns(4)
-
-    with col_a:
-        st.markdown(
-            """
-        <div class="metric-card">
-            <div class="metric-label">Guru Agents</div>
-            <div class="metric-value" style="font-size:20px;">4 Styles</div>
-            <p style="color:#64748b; font-size:11px;">Buffett · Soros · Munger · Dalio</p>
-        </div>
-        """,
-            unsafe_allow_html=True,
-        )
-
-    with col_b:
-        st.markdown(
-            """
-        <div class="metric-card">
-            <div class="metric-label">Research Team</div>
-            <div class="metric-value" style="font-size:20px;">6 Roles</div>
-            <p style="color:#64748b; font-size:11px;">Macro · Fundamental · Technical · Quant · Risk · Sentiment</p>
-        </div>
-        """,
-            unsafe_allow_html=True,
-        )
-
-    with col_c:
-        st.markdown(
-            """
-        <div class="metric-card">
-            <div class="metric-label">Bayesian Agent</div>
-            <div class="metric-value" style="font-size:20px;">3 Layers</div>
-            <p style="color:#64748b; font-size:11px;">Hierarchical · Belief-based · Adaptive</p>
-        </div>
-        """,
-            unsafe_allow_html=True,
-        )
-
-    with col_d:
-        st.markdown(
-            """
-        <div class="metric-card">
-            <div class="metric-label">Style Engine</div>
-            <div class="metric-value" style="font-size:20px;">Active</div>
-            <p style="color:#64748b; font-size:11px;">Reflection · Anchoring · Distillation</p>
-        </div>
-        """,
-            unsafe_allow_html=True,
-        )
-
-    # ── Quick Actions ─────────────────────────────────────────────────────────
-    st.markdown('<div class="section-header">⚡ Quick Actions</div>', unsafe_allow_html=True)
-
-    c1, c2, c3 = st.columns(3)
-    with c1:
-        if st.button("▶ Run Backtest", use_container_width=True):
-            st.info("Navigate to 'Backtest Runner' page to configure and run.")
-    with c2:
-        if st.button("📊 Analyze Factor", use_container_width=True):
-            st.info("Navigate to 'Factor Analysis' page.")
-    with c3:
-        if st.button("🛡️ Check Risk", use_container_width=True):
-            st.info("Navigate to 'Risk Monitor' page.")
-
-    # ── Footer ────────────────────────────────────────────────────────────────
-    st.markdown("---")
-    st.caption(
-        f"Factor Trading v3.2 | {datetime.now().strftime('%Y-%m-%d %H:%M')} | Python 3.10+ | 245 tests passing"
-    )
+    show_gaps(run)

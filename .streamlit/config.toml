@@ -1,0 +1,6 @@
+# U-UI-1：关闭 Streamlit 自动多页导航。
+# web/streamlit_app/pages/ 下的 5 个页面由 main.py 手动路由（radio + render()），
+# 若不关闭，侧边栏会出现「自动页 + 手动导航」双入口，且直接点自动页会以脚本方式
+# 执行页面文件（render() 不会被调用，且缺少仓库根 sys.path）。
+[client]
+showSidebarNavigation = false

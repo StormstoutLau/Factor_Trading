@@ -194,8 +194,8 @@
 | F-S9-P046-2 | AST `except Exception` 基线 22 不可复现（core 外实测 26） | P-046a Step 9 门禁：基线读数与实际扫描口径不一致，批间计数无法对账（本批 core 外零 diff）；**P-046b 启动前须固化扫描口径**（目录集 / 是否含 `tests/`） | **done（2026-11-23，随 P-046b 关闭，§3.95）：口径固化为 P-029 五目录 + `cli.py`（不含 `tests/`），实测 core 外 **22** / core **30**（CHECKLIST D7/G8）** | P3 |
 | F-S10-P046-1~3 | P-046a 终审 3 项 P3：`zero_vol` message 缺失 / `estimate_cov` 退化分支缺 warning / `codes` 静默取交集与文档不符 | [RESEARCH_p046 §21.3](RESEARCH_p046_portfolio_optimization.md)；均不阻塞，随 P-046b 同类约束面一并处置 | **done（2026-11-23，随 P-046b 关闭，§3.95）：D4 `zero_vol` message/warning_kind 双置、D5 `estimate_cov` 有效行<2 warning、D6 `codes` 缺失列 warning+交集（CHECKLIST D4-D6，新增 3 例 caplog/引擎用例）** | P3 |
 | U-P047-2 | 非等风险预算求解（ERC 只解等预算） | [DESIGN_p047 §5](DESIGN_p047_position_sizing.md) D5：`RiskParityOptimizer.optimize` 无预算参数 | **done（2026-11-23，随 P-046c 关闭，§3.107）：`OptimizerConfig.risk_budget: dict[str,float]` + `_risk_budget_vector` 归一（缺失补剩余均分/多余丢弃/无交集等风险）+ `_solve_risk_budget_convex` 凸解（`w≥0, bᵀlog w≥0`，无 `Σw=1`）；RC 与预算误差 **5.67e-05**（CHECKLIST C6/A8）；默认 `None` → 原 ERC 行为零漂移** | P3 |
-| U-P051b-8 | trial 登记（`n_trials`）归属 | [RESEARCH_p051b §8](RESEARCH_p051b_strategy_templates.md)：`core/validation.py` L17 自报 `MULTIPLE_TESTING_SUPPORTED=False`，P-051b 未改（本批零代码冻结契约） | **pending（2026-11-23 建行，§3.109；裁决 = 独立批次）** | P3 |
-| U-P051b-11 | 选择偏差机制（§14 M1-M8）落地批次 | [RESEARCH_p051b §8](RESEARCH_p051b_strategy_templates.md)：需 trial ledger + 负对照，属「生成」而非「模板」范围 | **pending（2026-11-23 建行，§3.109；裁决 = 独立批次）** | P3 |
+| U-P051b-8 | trial 登记（`n_trials`）归属 | [RESEARCH_p051b §8](RESEARCH_p051b_strategy_templates.md)：`core/validation.py` L17 自报 `MULTIPLE_TESTING_SUPPORTED=False`，P-051b 未改（本批零代码冻结契约）。**TSP 参考（2026-11-27）**：`docs/mining.md` 以「算法版本号升级进数据指纹 + 周度 claim 幂等（同 ISO 周只触发一次，失败/跳过也占 claim）」作为 trial 登记范式，见 [APPENDIX_tsp_reuse_analysis §3 P1-C](APPENDIX_tsp_reuse_analysis.md) | **pending（2026-11-23 建行，§3.109；裁决 = 独立批次）** | P3 |
+| U-P051b-11 | 选择偏差机制（§14 M1-M8）落地批次 | [RESEARCH_p051b §8](RESEARCH_p051b_strategy_templates.md)：需 trial ledger + 负对照，属「生成」而非「模板」范围。**TSP 参考（2026-11-27）**：`docs/mining.md` 的**嵌套 walk-forward**（inner train 学方向/去重/搜索 → inner test 选候选 → outer train 重训 → outer test 仅一次）+ **purge 默认 30 交易日** + embargo + `selected`/`cross`/`benchmark` 三类证据行（cross = 胜出定义在所有 outer 折补评）+ 发布门槛五项（≥2 有效折 / 正收益折 ≥2/3 / OOS Sharpe ≥0.5 / MDD 不劣于 −25% / 交易数 ≥60）+ 稳健分 `0.6×中位+0.4×最差`，是 M 系的工程化答案；我方 P-051c 已有单层 walk-forward + 晋级门（`core/oos.py` / `core/lifecycle.py`），缺嵌套/purge/cross/稳健分 → 建议作 **P-051c 增量批次**，见 [APPENDIX_tsp_reuse_analysis §3 P1-C](APPENDIX_tsp_reuse_analysis.md) | **pending（2026-11-23 建行，§3.109；裁决 = 独立批次）** | **P2（2026-11-27 因 TSP 参考落地路径明确上调）** |
 | U-P051b-12 | Fin_Agent Guru JSON 接入归属 | [RESEARCH_p051b §15](RESEARCH_p051b_strategy_templates.md)：A 路径零代码但需契约测试，与模板库无关 | **pending（2026-11-23 建行，§3.109；裁决 = `agents/` 独立批次）** | P3 |
 | U-P051b-13 | 研报/KOL → 策略是否立项 | [RESEARCH_p051b §15](RESEARCH_p051b_strategy_templates.md)：评级变动/目标价调整可 PIT、可复现；文本风格因子先不做 | **pending（2026-11-23 建行，§3.109；裁决 = 仅事件因子）** | P3 |
 | U-P051b-14 | 预测市场赔率是否纳入事件表 | [RESEARCH_p051b §16](RESEARCH_p051b_strategy_templates.md)：PIT 快照 + 域内校准 + 不用于筛选策略 | **pending（2026-11-23 建行，§3.109；裁决 = 仅外生输入）** | P3 |
@@ -222,7 +222,20 @@
 | U-P061-6 | CI 是否接入 trace 自检（非阻断） | [RESEARCH_p061 §12](RESEARCH_p061_observability_traceability.md)；[DESIGN_p061](DESIGN_p061_observability_traceability.md) DD 范围外 | **pending（决策；三期后再议，沿 U-P060-7 先例）** | P3 |
 | U-P061-7 | **P-045 `core/stops.py` 接入回测主链（行为变更）** | [RESEARCH_p061 §13.8](RESEARCH_p061_observability_traceability.md) 能力上限 1：`core/stops.py` 在 `engine_v2` **零引用**，仅在测试与 `scripts/external_benchmark/verify_p045.py` 调用；策略侧 `apply_stops` 只把目标权重置 0，到达引擎与普通再平衡无差别 → **用户配置的止损/止盈/移动止损/时间止损全部不生效**；直接后果：P-061 `CLOSE_REASONS` 仅 3 值（`rebalance`/`final_liquidation`/`delisted`），`stop_loss`/`trailing_stop`/`take_profit`/`time_stop` 永不出现 | **pending（独立批次；2026-11-25 由 P-061 关闭时建行——登记为实质功能缺口）** | **P2** |
 | U-P061-10 | 是否引入 Lightweight Charts / Datasette（`--sqlite`） | [RESEARCH_p061 §12](RESEARCH_p061_observability_traceability.md) M-C/M-D | **已裁决不引入（2026-11-24）**：V1 内联 SVG 单文件 HTML；`--sqlite` 不交付。本行仅留档 | P3 |
-| G-09 | Streamlit 5 页为硬编码 demo 假数据 | [RESEARCH_p061 §13](RESEARCH_p061_observability_traceability.md) E8；P-061 仅在 5 页各 +1 行 demo 标注，**不改业务逻辑** | **pending（遗留；真实追溯入口 = `trace.html`，Streamlit 接真数据另立批次）** | P3 |
+| G-09 | Streamlit 5 页为硬编码 demo 假数据 | [RESEARCH_p061 §13](RESEARCH_p061_observability_traceability.md) E8；P-061 仅在 5 页各 +1 行 demo 标注，**不改业务逻辑** | **closed（2026-12-02，U-UI-1）**：5 页全部改接真实 run 产物（快照/成交/trace/manifest）+ 侧边栏 run 选择器；AppTest 冒烟 5 页 0 exception（详见 §3.116） | P3 |
+| **U-TSP-1** | **未来数据检查器（look-ahead 检测）：截点删除 + 数值扰动重算比对** | [APPENDIX_tsp_reuse_analysis §3 P1-A](APPENDIX_tsp_reuse_analysis.md)（TSP `docs/backtest-evidence.md`「时间检查」）：固定快照 + 最多 3 个交易时点 → 删除截点后行情 + 扰动截点后数值 → 重算比较历史特征/候选/信号/评分；六态结论（抽样未发现差异 / 检测到变化 / 数据不足 / 检查错误 / 部分未完成 / 取消），缺字段/重算异常/无可切分时点**均不记通过**；浮点容差 `rtol=1e-6, atol=1e-7`，空值=空值。**我方缺口**：`core/validation.py` 仅「声明式」能力常量，P-051b I12 仅单场景实证，**无通用机械化检测器** | **pending（2026-11-27 建行）**：建议独立批次 **T1**——新模块 `core/lookahead.py`（纯函数：数据切片器 + 信号函数 + 截点列表 → 结构化报告），产物挂 `alignment.json` 同级并由 `scripts/trace_report.py` 渲染第五段；oracle 复用 P-059 场景库（前视场景必报 `detected`）；**须照抄能力边界声明「不是无泄漏证明」**；**Vibe-Research 并入**：报告每条推断标可信度四档（已披露证实 / 有依据的推断 / 未核实线索 / 被反证） | **P1** |
+| U-TSP-2 | 便携快照 / `available_at` 修订选择（可重放数据版本） | [APPENDIX_tsp_reuse_analysis §3 P2-A](APPENDIX_tsp_reuse_analysis.md)：TSP `PortableSnapshotReader` = 清单引用 + 内容寻址路径 + 文件摘要 + 行数 + 物理类型 + **按 `available_at` 选可知的最新修订** + `prepare()` 共享只读缓冲 + 拒绝符号链接。**我方缺口**：`input_fingerprint` 明确声明「不是全量行情备份，不能恢复旧数据或自动重放」（P-011 边界） | **pending（2026-11-27 建行；条件触发：需对外发布可复现研究结论 / 需第三方复核回测）**——属数据平台级改造（涉数据层 P-039/P-042 已冻结、存储格式、golden 夹具），**不建议现在做**；最小可吸收件 = `manifest.json` 增 `data_available_at` + run 首尾指纹比对（见 U-TSP-3） | P2 |
+| U-TSP-3 | 信号-成交时序断言 + 「运行期间数据是否变化」检查 | [APPENDIX_tsp_reuse_analysis §3 P1-B](APPENDIX_tsp_reuse_analysis.md)：TSP 单独核对「信号日 ≤ 成交日」（次日开盘口径严格 `<`）并标异常；另在证据报告中记录「检查报告/核心统计/策略定义在运行期间是否变化」。**我方现状**：P-061 `trace_order.csv` 已有 `create_date`/`execute_date` 字段但**无断言**；`manifest` 无运行期变化比对。**Vibe-Research 并入（U-VR）**：三态退出码（`0` complete / **`2` incomplete-stale** / `3` failed，我方现仅 0/1，`degraded` 只藏在字段里）+ 展示层「缺口不当 0」逐条说明 | **pending（2026-11-27 建行）**：**P3 小批**——① `scripts/trace_report.py --check` 增时序校验（违反 → exit 1）；② `tests/test_p061_trace_report.py` 加 1 例非法样本；③ run 首尾各取一次 `input_fingerprint` 比对并落 manifest；④ `--check` 增 exit `2`（核心齐全但辅助缺失/对齐降级）；⑤ HTML 对 `degraded` 分项逐条说明原因。可并入 **P-060c** 或独立 P3 批 | **P3** |
+| **U-VR-1** | **计算 DAG 登记**（派生数字 → 输入 + 函数 + 版本） | [APPENDIX_vibe_research_analysis §1.2](APPENDIX_vibe_research_analysis.md)：`simonlin1212/Vibe-Research`（MIT）每次研究落 `calculations.json` = **派生数字的输入、函数与计算 DAG**，与其 `evidence.json`（来源/资料期/原文引用）、`conflicts.json`、`manifest.json`、`viewer.html` 并列。**我方对应**：`alignment.json` 是**事后三源对账**（fill↔trades↔NAV 残差），缺「事前登记计算链」——两者互补（前者证明「算得对」，后者证明「数对得上」） | **pending（2026-11-27 建行）**：建议与 **U-TSP-1** 合并（未来数据检查报告即天然载体）——输出 `{output, inputs[], function, version}`；P2 | **P2** |
+| **U-VR-2** | **跨来源冲突登记**（字段 / 两源值 / 处置，不静默取舍） | [APPENDIX_vibe_research_analysis §1.2](APPENDIX_vibe_research_analysis.md)：Vibe-Research `conflicts.json` 显式登记跨来源冲突。**我方缺口**：P-039 adj_factor 缺 81 日 → `ffill` 降级、U-P038-1 辅助文件名错配 → 默认名回退，均为**静默降级**（后端已有 warning，无结构化产物） | **pending（2026-11-27 建行）**：独立 P3——先覆盖 adj / 辅助数据降级两条已知路径，产物 `conflicts.json` 挂 run 目录；与 `missing[]`（P-061 两级产物）并列 | **P2** |
+| U-VR-3 | A 股事件回看口径模板（七类事件 × 四档窗口 × 分组 × 样本纪律） | [APPENDIX_vibe_research_analysis §1.6](APPENDIX_vibe_research_analysis.md)：七类事件（业绩预告/增持/减持/回购/机构调研/龙虎榜/解禁）；窗口「事件前 5 日 ~ 后 20 日」；超额 = 日涨跌 − 指数涨跌后累加；四档（前5 / 0-1 / 0-5 / 0-20）；分组规则（业绩预告向好 vs 向差 / 龙虎榜席位净买卖 / 解禁占比 ≥1%）；**样本 <8 不给平均只列逐次**；同日多公告算一次；停牌照列不进平均；港股半日市午后发仍算当天 | **pending（2026-11-27 建行）**：作为 **U-P051b-13**（研报/KOL → 策略，已裁决「仅事件因子」）立项时的 DESIGN 输入，避免重做口径调研 | P3 |
+| U-VR-4 | `docs/GATES.md` 常设门禁注册表（G1-G14 统一编号 + 命令） | [APPENDIX_vibe_research_analysis §3](APPENDIX_vibe_research_analysis.md)：学术侧 `scholar-skill` = 26 skills / 18 phases / **53 quality gates**；我方 G1-G14 已接近，但散落在各批 CHECKLIST 中，**无单一常设清单** | **pending（2026-11-27 建行）**：**T3 文档批**——把 G1-G14（pytest / golden / p059 / mypy / black / covA / 不变式 / 契约 / 场景 / lint-imports / 零行为 / 对齐 / 依赖 / 计数）固化为唯一注册表，后续 G15+ 在此追加 | P3 |
+| **U-UI-1** | **Streamlit 5 页接真数据 + `web/index.html` 定位收敛（关闭 G-09）** | [APPENDIX_ui_upgrade_analysis §3 P1](APPENDIX_ui_upgrade_analysis.md)；库内实证：`web/streamlit_app/pages/01..05`（5 页 Bloomberg 暗色 CSS）+ `web/index.html`（203 KB）**数据全为硬编码 demo**，而后端 `services/`（P-054）与 P-061 产物（`trace_*.csv` / `alignment.json` / `manifest.json`）已就绪 → **第一性问题是接线，不是换框架** | **done（2026-12-02 实施）**：新增只读数据层 `web/streamlit_app/data.py`（`find_runs` 自动发现 + `_locate` 合并根/`out`/`audit` 子目录 + 嵌套 run 去重 + 末日双快照去重 + 强平后暴露回看 + 缺口返 `None`）+ `run_context.py`（`require_run`/`show_gaps`，缺口显示 `—`）+ 侧边栏 run 选择器 + 5 页全部改接真实产物（信号/暴露/掩码、回撤/集中度/换手近似、指标/净值/月度热力/回撤区间/滚动 Sharpe/交易统计）；因子 IC / Brinson / 实盘 Guard 显式标「未采集」不造数；`web/index.html` 顶部加静态样例横幅；`.streamlit/config.toml` 关自动多页导航（消除 `pages/` 双入口）。**证据**：mypy `web` **12 files 0** / black **12 unchanged** / AppTest 冒烟（3 场景 5 页）**0 exception**。**G-09 关闭** | **P1** |
+| U-UI-2 | **`Ctrl+K` 命令面板 + 表格原生排序/筛选**（P-061 HTML 加固） | [APPENDIX_ui_upgrade_analysis §3 P1/P2](APPENDIX_ui_upgrade_analysis.md)：Bloomberg 核心交互是**命令输入**（`AAPL US Equity DES`）而非菜单；Vibe-Research 用 `⌘K`；我方 P-061 单票时间轴是「按票 + 按日」二维导航，命令面板天然契合（候选由已渲染的 `trace_id` 生成）。表格现状为静态 `<table>`（日视图 15 列），无排序/筛选 | **pending（2026-11-27 建行）**：**纯原生 JS，无依赖**——`Ctrl+K` 唤起 → `000001` / `2024-01-15` / `run:<id>` 直达锚点（约 40-60 行）；表格加排序 + 列筛选（约 60 行），>500 行默认折叠按日分组；**不引入 Perspective / AG Grid** | **P2** |
+| U-UI-3 | 单一数据契约 + MCP 只读接口（学 OpenBB「connect once, consume everywhere」） | [APPENDIX_ui_upgrade_analysis §3 P2](APPENDIX_ui_upgrade_analysis.md)：OpenBB ODP（Apache-2.0）= 「一个数据层 → Python SDK / Workspace UI / Excel / **MCP** / REST」五消费面；我方 `core/` → `scripts/*.py` → `services/` → 前端**四条路径各读各的**，无统一契约 | **pending（2026-11-27 建行）**：① `docs/REPORT_CONTRACT.md` 把 run 产物定为唯一契约（P-061 三 CSV + `alignment.json` 为雏形，写侧唯一 = 引擎，与 P-054 单 writer 一致）；② `services/mcp_server.py` 四只读工具（`list_runs` / `get_metrics` / `get_trace` / `check_alignment`），供 Claude Code / Cursor 直接查回测结果 | **P2** |
+| U-UI-4 | Streamlit `use_container_width` 弃用迁移（→ `width="stretch"/"content"`） | U-UI-1 运行时冒烟发现：Streamlit **1.67** 对 `web/` 内 **9 处**（6 文件）`use_container_width=True` 输出弃用警告（「will be removed after 2025-12-31」）。未在本批改用 `width=`，因 `pyproject.toml` 下限仍是 `streamlit>=1.28.0`（该参数在旧版不存在） | **pending（2026-12-02 建行）**：与「提升 `[web]` extra 版本下限」合并决策——确认 ≥1.45 后一次性替换 9 处并锁下限，避免双版本兼容分支 | P3 |
+
+> **TSP 调研关联**：嵌套 walk-forward（inner/outer 嵌套 + purge/embargo + `selected`/`cross`/`benchmark` 三类证据行 + 稳健分 `0.6×中位+0.4×最差`）的落地参考已并入 **U-P051b-11** 与 **U-P051b-8** 行；分析全文见 [APPENDIX_tsp_reuse_analysis](APPENDIX_tsp_reuse_analysis.md)。**许可红线**：TSP 主体 MIT，但自研 Tivelo 引擎为 **PolyForm Noncommercial 1.0.0**（商用需授权）——设计思想可学，代码不可复制。
 
 > 状态说明：上表仅有决策态 `pending`（未开工）。开工后执行态由工作记录派生，不在本表手写。
 
@@ -3545,4 +3558,82 @@ L2 两项 + L4 全部落地 → P-011 golden 全局基线 → P-011 统计规范
 - **门禁**：`-k p060a` **54 passed** / 全量 **1593 passed + 1 skipped**（collect 1594，零新增例）/ mypy CI 同款十四目录 **162 files 0 error** / black **336 unchanged** / golden **22 零重录**；零新增依赖，正常路径零行为变更（仅非法配置分支消除崩溃）。
 - **提交与 CI**：`bd041c1`（fix U-P060-10，2 文件 +12/−4）+ `82db741`（docs 台账收口，2 文件 +31/−1）已推送（`03222e3..82db741`）；CI run **45579001763** 四 job 全绿（arch-check 53s / test 3.11 5m2s / test 3.12 5m18s / lock-check 14s）。
 - **状态**：**批次关闭（2026-11-25）**；本批作为 P-061 关闭后的台账维护批，不新增批次号。
+
+---
+
+### 3.114 TSP 调研立项 + 开源 Vibe Research 调研（2026-11-27）
+
+- **触发**：用户「调研一下 GitHub TSP A股智能量化工作台项目 详细分析可吸收复用的部分」→ 交付 [APPENDIX_tsp_reuse_analysis](APPENDIX_tsp_reuse_analysis.md)（18 项能力矩阵 + 可吸收清单 + 不吸收清单）→ 用户「先立项登记，然后再调研一下开源 vibe research 项目」。
+- **TSP 画像**：[shy3130/tick-stock-panel](https://github.com/shy3130/tick-stock-panel) —— 自托管 A 股量化工作台，约 4.5-5.1k stars，FastAPI + Polars 1.44 + DuckDB + Parquet / React 18 + Lightweight Charts；自研 **Tivelo Data**（数据校验/版本发布/快照）+ **Tivelo Backtest**（撮合记账）；**主体 MIT，但 Tivelo 自有实现为 PolyForm Noncommercial 1.0.0（商用需授权）→ 设计思想可学，代码不可复制**。
+- **TSP 立项登记（3 行 + 2 处并注）**：
+  - **U-TSP-1（P1）**：未来数据检查器（截点删除 + 数值扰动重算比对；六态结论；`rtol=1e-6, atol=1e-7`）。**我方唯一实质缺口**——`core/validation.py` 仅声明式能力常量，P-051b I12 仅单场景实证，无通用机械化检测器。建议独立 T1 批次（`core/lookahead.py` + `trace_report.py` 第五段 + P-059 场景 oracle）。
+  - **U-TSP-2（P2）**：便携快照 / `available_at` 修订选择。我方 `input_fingerprint` 明确「不可恢复旧数据」；数据平台级改造，条件触发，暂不做。
+  - **U-TSP-3（P3）**：信号-成交时序断言 + 运行期数据变化检查（P-061 加固小批）。
+  - 并注：嵌套 walk-forward（inner/outer + purge/embargo + `selected`/`cross`/`benchmark` 三类证据行 + 稳健分）→ **U-P051b-11 升 P2**；trial 登记范式（算法版本进指纹 + 周度 claim 幂等）→ **U-P051b-8** 补注。
+- **Vibe Research 调研**：交付 [APPENDIX_vibe_research_analysis](APPENDIX_vibe_research_analysis.md)。须区分三类同名项目：
+  - **A（最相关）** `simonlin1212/Vibe-Research` —— A/港/美股投研工作台，TypeScript + Python，**MIT**，约 3.9k stars；**研究运行产物六件套**（`report.md` / `evidence.json` / **`calculations.json`（计算 DAG）** / **`conflicts.json`（跨来源冲突不静默取舍）** / `manifest.json` / `viewer.html`）+ **三态退出码**（0 complete / 2 incomplete-stale / 3 failed）+ 三级约束（研究宪法 / 受控工具白名单 + 收工检查 / orchestrator+validator+calc+gate）。
+  - **B** `vibe-research`（PyPI 终端多智能体 crew）—— Planner → 并行 Researchers → 对抗式 Verifiers 投票 → Editor 覆盖度判定 → gap re-plan 循环 → Synthesizer；与我方 **RULE-5 异构复审**同源，价值以方法论印证为主。
+  - **C** 学术侧「vibe researching」—— `scholar-skill`（26 skills / 18 phases / **53 quality gates**）与我方十步 + 各批 CHECKLIST 规模相当。
+- **Vibe Research 立项登记（4 行 + 2 处并入）**：
+  - **U-VR-1（P2）**：计算 DAG 登记（`calculations.json` 式）——我方 `alignment.json` 是**事后三源对账**，缺「事前登记计算链」，两者互补；建议并入 U-TSP-1 载体。
+  - **U-VR-2（P2）**：跨来源冲突登记 —— 我方 P-039 adj 缺日 ffill、U-P038-1 辅助文件名回退均为**静默降级**，无结构化冲突产物。
+  - **U-VR-3（P3）**：A 股事件回看口径模板（七类事件 × 四档窗口 × 分组 × 样本 <8 不给平均）→ 作 **U-P051b-13** 立项时的 DESIGN 输入。
+  - **U-VR-4（P3）**：`docs/GATES.md` 常设门禁注册表（G1-G14 统一编号 + 命令），解决门禁散落各批 CHECKLIST 的问题。
+  - 并入：证据编号 + 可信度四档（已披露证实 / 有依据推断 / 未核实线索 / 被反证）→ **U-TSP-1**；三态退出码 + 展示层「缺口不当 0」→ **U-TSP-3**（避免双跟踪源）。
+- **核心判断**：TSP 补「**回测可复核性**」（前视检测 / 快照 / 嵌套 walk-forward）；Vibe-Research 补「**研究产物可审计性**」（计算 DAG / 冲突登记 / 证据-可信度标注）。二者共同指向「让 AI 参与的产出可被机械核验」——正是我方 Spec Workflow 已在**内部文档**层做的事，缺的是延伸到**运行产物**层。
+- **不吸收**：Tivelo 代码（许可）、168 数据端点、React 前端、AI 研究助手、自动 re-plan 循环（会绕过用户裁决）。
+- **状态**：**台账登记完成，未开工**；两份 APPENDIX 已落盘；**未 commit**（待用户授权）。
+
+---
+
+### 3.115 UI 与功能升级对标调研（FinceptTerminal / OpenBB / FINOS）（2026-11-27）
+
+- **触发**：用户「针对本框架 UI 以及其他功能 有什么可以借鉴升级的 结合当前框架实际 搜索一下社区优秀的开源项目 例如 FinceptTerminal Gloomberb（= Bloomberg）」。
+- **库内取证（UI 现状）**：`web/index.html` **203 KB** 单文件 Quant Dashboard（暖色暗色主题 `#0f0f0e` + `#6ab0a3`/`#d97757`）**数据全为 demo**；`web/cli.html` 80 KB；`web/streamlit_app/` **5 页**（Bloomberg 风格 `#0a0e1a` + `#00d4ff`）**数据全为 demo**（G-09）；`web/server.py` 仅 9000 端口静态托管；`services/` 13 模块（FastAPI + WS + auth + bus + metrics + outbox + 2 worker）**后端就绪但无前端消费**；`scripts/trace_report.py` 是**唯一接真数据的视图**。
+- **核心判断**：**第一性问题是「接通真数据」而非「换框架」**——数据是假的，换框架只会把假数据做得更漂亮。
+- **社区画像（文档级）**：
+  - **FinceptTerminal**：**AGPL-3.0（强 copyleft，只可学设计不可复制代码）**；C++20 + Qt6 + 嵌入 Python 3.11 单二进制、无 Node/浏览器；20+ 模块（Dashboard / Markets / Equity Research / Portfolio / News / Economics / Backtesting / Algo / **Node Editor** / Code Editor / **AI Quant Lab** / QuantLib 18 模块 / Screener / **Relationship Map** / Derivatives / **Surface Analytics** / Geopolitics / M&A）；**37 个 AI agent**；**100+ 数据连接器**；16 券商 + paper trading；可视化 node editor + **MCP**；每月一版（主力在企业版）。
+  - **OpenBB**：**Apache-2.0（ODP 开源）/ Workspace 闭源商业**；定位 **「connect once, consume everywhere」**——一个数据层 → Python SDK / Workspace UI / **Excel** / **MCP servers** / REST 五消费面；100+ providers 归一化；约 65k-75k stars。
+  - **FINOS Perspective**（Apache-2.0）：WASM 列式可视化引擎，虚拟滚动 datagrid + pivot + charts，支持流式/订单簿；**FINOS Vuu**：资本市场实时数据 UI 平台（服务端数据引擎 + 客户端高性能 grid）。
+- **立项登记（3 行）**：
+  - **U-UI-1（P1）**：Streamlit 5 页接真数据 + `index.html` 定位收敛 —— 复用 P-061 `analyze()` + run 选择器，**不引入新依赖/不换框架**，可关闭 **G-09**。
+  - **U-UI-2（P2）**：`Ctrl+K` 命令面板（学 Bloomberg 命令式导航 / Vibe-Research `⌘K`）+ 表格原生排序筛选 —— **纯原生 JS 约 100 行，无依赖**，**不引入 Perspective/AG Grid**。
+  - **U-UI-3（P2）**：单一数据契约（`docs/REPORT_CONTRACT.md`）+ `services/mcp_server.py` 四只读工具 —— 学 OpenBB 多消费面，解决「四条路径各读各的」。
+- **明确不做**：Fincept 的 C++/Qt 桌面与 AGPL 代码、37 个 AI agent / 地缘 / 航运、Node Editor（与「配置即代码」及 `code_hash` 可追溯性冲突）、React/Node 构建链（与单文件离线约束冲突）、Lightweight Charts（U-P061-10 已裁决）、OpenBB Workspace（闭源）。
+- **交付**：[APPENDIX_ui_upgrade_analysis](APPENDIX_ui_upgrade_analysis.md)（我方实证 + 社区画像 + 可借鉴/不借鉴清单 + 三步路线）。
+- **状态**：**台账登记完成，未开工**；**未 commit**（待用户授权）。
+
+### 3.116 U-UI-1 Streamlit 接真数据（G-09 关闭，2026-12-02）
+
+- **触发**：用户「先执行 P1 步骤：Streamlit 接入真实数据」。
+- **约束**：接线不换框架 / 零新增依赖（`streamlit` 属 pyproject 已声明 `[web]` extra，仅用 `uv pip install` 装入本地 venv 做运行时验证，`pyproject.toml` 零改动）/ 缺口不当 0 / 不重录 golden。
+- **交付（9 个代码文件 + 1 个配置文件）**：
+  - `web/__init__.py`：使 `web.streamlit_app` 成为 mypy 合法包路径。
+  - `web/streamlit_app/data.py`（新增，纯 pandas 只读层，不 import streamlit）：`find_runs`（默认扫描 `outputs`/`output`/`demo_output`，深度 3，嵌套去重，mtime 倒序）/ `_locate`（根 + `out`/`audit`/`output`/`outputs`——引擎产物与 trace 产物子目录不同）/ `load_run`（manifest + 快照 + 成交 + `scripts/trace_report.analyze()` 按文件路径加载以规避第三方 `scripts` 包遮蔽；只并入 trace **核心四文件**缺失，避免 aux 误报）/ `RunData`（name / has_data / residual / alignment_ok / date_range / git_commit / fingerprint）/ `metrics_of`（复用 `core.metrics.compute_metrics`）/ `drawdown_series` / `monthly_returns` / `top_drawdowns` / `rolling_sharpe` / `trade_stats` / `concentration` / `exposure_by_stock` / `signal_summary` / `mask_stats` / `order_summary` / `list_missing`。
+  - `web/streamlit_app/run_context.py`（新增）：`current_run` / `require_run` / `show_gaps` + `fmt_pct|fmt_num|fmt_money|fmt_exp`（None → `—`）+ `metric_card`。
+  - `web/streamlit_app/main.py`（重写）：侧边栏「Run 目录」（自动发现 + 手动路径优先 + 快照/成交/区间/残差/commit 摘要），保留暗色 CSS 与 radio 路由。
+  - 5 页重写：Overview（8 指标卡 + Run 身份表 + 订单/拒单分布）/ Runner（CLI 命令生成 + 已发现 run 表，不做长任务）/ Factor（信号分布 + 目标权重/持仓数时序 + 最新暴露 Top15 + 掩码表；因子 IC/相关/衰减显式未采集）/ Risk（回撤曲线 + 资金部署 + 换手近似 + 成本 + 快照明细；实盘 Guard 显式未采集）/ Performance（Sharpe/Sortino/Calmar/年化/波动/回撤 + 净值 + 月度热力 + 回撤区间 Top3 + 滚动 Sharpe + 交易统计；Brinson 显式未采集）。
+  - `web/index.html`：顶部加「静态视觉样例」横幅，声明数据为硬编码演示值并给出 Streamlit 真实入口。
+  - `.streamlit/config.toml`（新增）：`[client] showSidebarNavigation = false`——`pages/` 5 文件由 main.py 手动路由，否则侧边栏双入口，且直点自动页会以脚本方式执行页面文件（`render()` 不执行、缺仓库根 `sys.path`）。
+- **口径决策（缺口不当 0）**：
+  - Sortino 无下行样本 / Calmar 无回撤 → `None`（显示 `—`），不写 0。
+  - 末日强平追加同日第二快照 → `concentration` 按 `date` 去重 `keep="last"`。
+  - 强平后末日 `position_qty=0` → `exposure_by_stock` 从最新日期向前找第一个非零持仓日。
+  - `target_weight` 跨票求和无意义 → 改 `target_weight_mean_per_day`。
+  - `mask_stats` 拆分 `true/false/recorded/blank`，空值（非目标行）不冒充「已记录」。
+  - trace 缺失只报核心四文件；`analyze()` 在 `audit/` 视角对 `trades.csv` 的缺失不并入 `RunData.missing`。
+- **验证**：
+  - mypy `web`（CI 同一命令）：**Success: no issues found in 12 source files**。
+  - black `web`：**12 files unchanged**（首轮 6 reformatted）。
+  - AppTest 冒烟（临时脚本 `%TEMP%\p_ui1_apptest.py`，不入库；streamlit **1.67.0** 由 `uv pip install --python .venv\Scripts\python.exe "streamlit>=1.28.0"` 装入，来源 = 已声明的 `[web]` extra）：
+    - 场景 1 未选择 run：`exception=[]`（自动发现 `demo_output/p061_trace_demo` 已生效）。
+    - 场景 2 demo run 5 页：全部 `exception=[]`（Overview markdown 17 / dataframe 2；Runner 11/1 + info 1；Factor 16/2 + info 1；Risk 20/1 + info 1；Performance 23 + slider + warning 1 = 样本 10 日 < 20 的放大警告）。
+    - 场景 3 无效路径：`exception=[]`，缺失产物折叠面板 2 处。
+  - 数据层探针（前序）：11 快照 / 8 成交 / `residual 0.0` / `alignment_ok True` / 订单 `filled 6, expired 1, dropped 1` / 拒单 `suspended 2` / 信号 3 票 × 10 日。
+- **已知边界**：
+  - demo run 仅 10 个交易日 → 年化 923% / Sharpe 112.96 属数学事实，页面以 `n_periods < 20` 显式警告，不作策略结论。
+  - demo 单月 → `monthly_returns` 空；无回撤 → `top_drawdowns` 空；页面显示「未采集/不足」。
+  - Streamlit 1.67 对 9 处 `use_container_width` 报弃用预告 → 登记 **U-UI-4（P3）**，与版本下限提升合并决策。
+  - 「因子 IC / 相关矩阵 / 衰减」「Brinson 归因」「实盘 Guard」三类数据不在 run 产物中，页面显式「未采集」，不以随机数或 0 代替。
+- **状态**：**G-09 关闭**；mypy / black / AppTest 三口径通过；**未 commit**（待用户授权）。
 

@@ -2,7 +2,11 @@
 Factor Trading v3.2 — Streamlit Dashboard
 =========================================
 
-Multi-page quant dashboard with Bloomberg Terminal dark theme.
+Multi-page quant dashboard (Bloomberg Terminal dark theme).
+
+U-UI-1：数据源已切换为**真实 run 产物**（``portfolio_snapshots.csv`` /
+``trades.csv`` / ``trace_*.csv`` / ``manifest.json``），不再使用演示数据。
+若某分项产物缺失，页面显式标注「未采集」，不以 0 代替。
 
 Usage:
     streamlit run web/streamlit_app/main.py
@@ -19,6 +23,8 @@ if str(_project_root) not in sys.path:
     sys.path.insert(0, str(_project_root))
 
 import streamlit as st
+
+from web.streamlit_app import data as run_data
 
 # ── Page Config ──────────────────────────────────────────────────────────────
 st.set_page_config(
@@ -66,7 +72,7 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# ── Sidebar Navigation ───────────────────────────────────────────────────────
+# ── Sidebar Header ───────────────────────────────────────────────────────────
 st.sidebar.markdown(
     """
 <div style="text-align:center; padding:16px 0;">
@@ -79,16 +85,66 @@ st.sidebar.markdown(
 
 st.sidebar.markdown("---")
 
+# ── Run Selector（U-UI-1：真实产物）───────────────────────────────────────────
+st.sidebar.markdown("### 📁 Run 目录")
+
+
+def _short(path: str) -> str:
+    try:
+        return str(Path(path).relative_to(run_data.ROOT))
+    except ValueError:
+        return path
+
+
+_auto_runs = [str(found) for found in run_data.find_runs()]
+_manual = st.sidebar.text_input(
+    "手动路径（可选，优先于自动发现）",
+    value="",
+    key="run_manual",
+    placeholder="outputs/my_run 或绝对路径",
+)
+
+if _manual.strip():
+    selected_run = _manual.strip()
+elif _auto_runs:
+    selected_run = st.sidebar.selectbox(
+        "自动发现（按修改时间排序）",
+        _auto_runs,
+        index=0,
+        format_func=_short,
+        key="run_auto",
+    )
+else:
+    selected_run = ""
+    st.sidebar.caption("未发现 run 产物。可手动填写路径，或先执行一次回测。")
+
+st.session_state.run_path = selected_run
+
+if selected_run:
+    _run = run_data.load_run(selected_run)
+    _range = _run.date_range()
+    st.sidebar.caption(
+        f"{len(_run.snapshots)} 个快照 · {len(_run.trades)} 笔成交"
+        + (f" · {_range[0]} ~ {_range[1]}" if _range else "")
+    )
+    if _run.residual is not None:
+        _mark = "✅" if _run.alignment_ok else "❌"
+        st.sidebar.caption(f"{_mark} 对齐残差 {_run.residual:.2e}")
+    if _run.git_commit():
+        st.sidebar.caption(f"commit `{_run.git_commit()}`")
+
+st.sidebar.markdown("---")
+
 # Navigation state
 if "nav_page" not in st.session_state:
     st.session_state.nav_page = "📋 Overview"
 
 pages = {
-    "📋 Overview": "Dashboard overview with key metrics and system status",
-    "🚀 Backtest Runner": "Configure and run backtests",
-    "📊 Factor Analysis": "Factor performance, IC analysis, decay",
-    "🛡️ Risk Monitor": "Five-dimensional risk monitoring dashboard",
-    "📈 Performance": "Performance analytics, attribution, charts",
+    "📋 Overview": "Run 概览：日期区间、净值、订单成交与对齐状态",
+    "🚀 Backtest Runner": "CLI 配置预览与已发现 run 列表",
+    "📊 Factor Analysis": "信号、目标权重、持仓暴露与掩码统计",
+    "🛡️ Risk Monitor": "回撤、集中度、换手与资金部署",
+    "📈 Performance": "指标、净值、月度收益、回撤区间与交易统计",
 }
 
 selected = st.sidebar.radio(
