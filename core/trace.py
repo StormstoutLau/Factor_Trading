@@ -94,7 +94,18 @@ REJECT_REASONS = frozenset(
         "unknown",
     }
 )
-CLOSE_REASONS = frozenset({"rebalance", "final_liquidation", "delisted", "unknown"})
+CLOSE_REASONS = frozenset(
+    {
+        "rebalance",
+        "stop_loss",
+        "trailing_stop",
+        "take_profit",
+        "time_stop",
+        "final_liquidation",
+        "delisted",
+        "unknown",
+    }
+)
 ORDER_STATUSES = frozenset(
     {
         "created",

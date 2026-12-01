@@ -220,7 +220,7 @@
 | U-P060-10 | 未知 `execution_price_type`（非枚举）时，解析层正确回退开盘价，但**成功日志读 `.value` 抛 `AttributeError` → 订单失败** | [execution.py:366](../core/execution.py#L366)（已复核确证：L236-278 分支走 `else` 降级，原 L366 `self.execution_price_type.value` 崩溃）；[CHECKLIST_p060a §7](CHECKLIST_p060a_module_verification.md) Step 6 裁决「不锁定缺陷、另登 P3」 | **done（2026-11-25）**：两处硬读改 `getattr(..., "value", ...)`（构造日志 L201-205 / 成功日志 L368-373）；T-A03b 由「仅解析层断言」扩展为**实走 `execute_order` 成功路径**；`-k p060a` 54 passed / 全量 1593+1 / mypy 162·0 / black 336 / golden 22；详见 §3.113 | P3 |
 | **P-061** | **全周期可追溯性与可视化审计（trace 采集 + 对齐报告 + 单文件 HTML 视图）** | 用户 2026-11-24 分析需求；**T1**（新增 `core/trace.py` + `scripts/trace_report.py` + engine S1-S8 只读 seam） | **done（2026-11-24，Step 1-10 全通过）**：37 例（T-A 10 / T-B 15 / T-C 8 / T-D 4）；collect **1594**；`core/trace.py` 94.53%；CHECKLIST **64/64 ✅**；Step 10 验收 PASS-WITH-COMMENTS（唯一 P3 F-S10-P061-1 当轮闭合）；commit `7bf6b38`/`64552d6`/`cc36422`/`05f627b`/`03222e3`；CI run `45412361688` 四 job 全绿；详见 §3.112 | P2 |
 | U-P061-6 | CI 是否接入 trace 自检（非阻断） | [RESEARCH_p061 §12](RESEARCH_p061_observability_traceability.md)；[DESIGN_p061](DESIGN_p061_observability_traceability.md) DD 范围外 | **pending（决策；三期后再议，沿 U-P060-7 先例）** | P3 |
-| U-P061-7 | **P-045 `core/stops.py` 接入回测主链（行为变更）** | [RESEARCH_p061 §13.8](RESEARCH_p061_observability_traceability.md) 能力上限 1：`core/stops.py` 在 `engine_v2` **零引用**，仅在测试与 `scripts/external_benchmark/verify_p045.py` 调用；策略侧 `apply_stops` 只把目标权重置 0，到达引擎与普通再平衡无差别 → **用户配置的止损/止盈/移动止损/时间止损全部不生效**；直接后果：P-061 `CLOSE_REASONS` 仅 3 值（`rebalance`/`final_liquidation`/`delisted`），`stop_loss`/`trailing_stop`/`take_profit`/`time_stop` 永不出现 | **pending（独立批次；2026-11-25 由 P-061 关闭时建行——登记为实质功能缺口）** | **P2** |
+| U-P061-7 | **P-045 `core/stops.py` 接入回测主链（行为变更）** | [RESEARCH_p061 §13.8](RESEARCH_p061_observability_traceability.md) 能力上限 1：`core/stops.py` 在 `engine_v2` **零引用**，仅在测试与 `scripts/external_benchmark/verify_p045.py` 调用；策略侧 `apply_stops` 只把目标权重置 0，到达引擎与普通再平衡无差别 → **用户配置的止损/止盈/移动止损/时间止损全部不生效**；直接后果：P-061 `CLOSE_REASONS` 仅 3 值（`rebalance`/`final_liquidation`/`delisted`），`stop_loss`/`trailing_stop`/`take_profit`/`time_stop` 永不出现 | **done（2026-12-02，Step 1-10 全通过）**：31 例（A6/B8/C8/D4/E3/F2）；collect **1625**；golden **22 零重录**；`CLOSE_REASONS` 4→8；默认 `stops=None` 零行为；CHECKLIST **31/31 ✅**（[CHECKLIST_p061_7](CHECKLIST_p061_7_stops_wiring.md)）；详见 §3.117 | **P2** |
 | U-P061-10 | 是否引入 Lightweight Charts / Datasette（`--sqlite`） | [RESEARCH_p061 §12](RESEARCH_p061_observability_traceability.md) M-C/M-D | **已裁决不引入（2026-11-24）**：V1 内联 SVG 单文件 HTML；`--sqlite` 不交付。本行仅留档 | P3 |
 | G-09 | Streamlit 5 页为硬编码 demo 假数据 | [RESEARCH_p061 §13](RESEARCH_p061_observability_traceability.md) E8；P-061 仅在 5 页各 +1 行 demo 标注，**不改业务逻辑** | **closed（2026-12-02，U-UI-1）**：5 页全部改接真实 run 产物（快照/成交/trace/manifest）+ 侧边栏 run 选择器；AppTest 冒烟 5 页 0 exception（详见 §3.116） | P3 |
 | **U-TSP-1** | **未来数据检查器（look-ahead 检测）：截点删除 + 数值扰动重算比对** | [APPENDIX_tsp_reuse_analysis §3 P1-A](APPENDIX_tsp_reuse_analysis.md)（TSP `docs/backtest-evidence.md`「时间检查」）：固定快照 + 最多 3 个交易时点 → 删除截点后行情 + 扰动截点后数值 → 重算比较历史特征/候选/信号/评分；六态结论（抽样未发现差异 / 检测到变化 / 数据不足 / 检查错误 / 部分未完成 / 取消），缺字段/重算异常/无可切分时点**均不记通过**；浮点容差 `rtol=1e-6, atol=1e-7`，空值=空值。**我方缺口**：`core/validation.py` 仅「声明式」能力常量，P-051b I12 仅单场景实证，**无通用机械化检测器** | **pending（2026-11-27 建行）**：建议独立批次 **T1**——新模块 `core/lookahead.py`（纯函数：数据切片器 + 信号函数 + 截点列表 → 结构化报告），产物挂 `alignment.json` 同级并由 `scripts/trace_report.py` 渲染第五段；oracle 复用 P-059 场景库（前视场景必报 `detected`）；**须照抄能力边界声明「不是无泄漏证明」**；**Vibe-Research 并入**：报告每条推断标可信度四档（已披露证实 / 有依据的推断 / 未核实线索 / 被反证） | **P1** |
@@ -3636,4 +3636,22 @@ L2 两项 + L4 全部落地 → P-011 golden 全局基线 → P-011 统计规范
   - Streamlit 1.67 对 9 处 `use_container_width` 报弃用预告 → 登记 **U-UI-4（P3）**，与版本下限提升合并决策。
   - 「因子 IC / 相关矩阵 / 衰减」「Brinson 归因」「实盘 Guard」三类数据不在 run 产物中，页面显式「未采集」，不以随机数或 0 代替。
 - **状态**：**G-09 关闭**；mypy / black / AppTest 三口径通过；代码与台账 commit `550b2ba`。
+
+### 3.117 U-P061-7 止损接入回测主链（2026-12-02）
+
+- **触发**：用户「分析下一步任务」→ 候选对比后裁决「U-P061-7 止损接入主链（推荐）」。
+- **问题**：`core/stops.py`（P-045）在 `engine_v2` 零引用——用户配置的止损/止盈/移动止损/时间止损全部不生效；`CLOSE_REASONS` 仅 4 值，四类 stop 原因永不出现。
+- **交付（6 个 core 文件 + cli + 1 新测试）**：
+  - `core/config.py`：`BacktestConfig.stops: StopConfig | None = None`（默认 None 零行为）；`create_from_dict` 前置 `pop("stops")` → dict 构造 `StopConfig`（frozen dataclass 不能被通用递归 setattr），非法阈值沿 `__post_init__` 抛 `ValueError`。
+  - `cli.py`：5 个 flags `--stop-loss/--trailing-stop/--take-profit/--time-stop-days/--trailing-activate`；`_build_stops` 全空 → None。
+  - `core/engine_v2.py`：`setup()` 三段 fail-fast（`allow_negative_stock_positions` / `futures_symbols` / dict 归一化）+ `StopEngine` 构建；日循环 `_evaluate_stops`（收盘 bar，SL→trailing→TP→time；建仓日只建状态；非再平衡日 `sellable=False` → 保留状态次日重试；再平衡日闩锁优先）→ `_execute_rebalance(stop_reasons)` 在行业上限之后把闩锁标的权重置 0 → `_submit_stop_exits`（非再平衡日/提前返回兜底，双订单簿 `_has_inflight_sell` 去重）→ MTM 后 `_sync_stop_states`（持仓清零才删除状态）；`_tag_exit_order` 仅给 SELL/BUY_TO_COVER 打 `reason`；`_record_close_reason` 在成交回调后持仓清零写 trace。
+  - `core/pending.py`：`PendingOrder.reason`（默认 `""`，未启用零变化）。
+  - `core/trace.py`：`CLOSE_REASONS` 4 → 8（+stop_loss/trailing_stop/take_profit/time_stop）。
+  - `core/engine_v3_vector.py`：`stops` 非空 → `ValueError`（V3 不支持）。
+  - `core/interfaces.py`：`get_pending_orders(stock, side)` 协议扩参（去重查询用）。
+- **行为语义**：触发 ≠ 成交——触发日收盘闩锁并把当日目标权重归 0（再平衡日）或生成全量清仓单（非再平衡日），T+1 开盘成交，无前视；同 bar 优先级 SL → trailing → TP → time；exit 日禁止同日重建；再平衡日开始撤单范围扩为「信号域 ∪ 持仓域」（避免域外止损单重复）。
+- **测试**：`tests/test_p061_7_stops_wiring.py` **31 例**（A 配置 6 / B 状态机 8 / C 订单 8 / D trace 4 / E 零行为 3 / F 范围 2），闭式价格夹具零录制；既有 `tests/test_p061_trace_collector.py` 闭集断言同步 8 值。
+- **门禁（2026-12-02）**：collect **1594 → 1625** / 全量 **1624 passed + 1 skipped**（`MPLBACKEND=Agg`；本机 uv Python 缺 Tk，未设该变量时首个 import pyplot 的用例抛 `_tkinter.TclError`，与 P-004/P-011 历史口径一致）/ `-k golden` **22 零重录** / `-k p059` **63** / mypy 14 目录 **165 files 0** / black **340 unchanged** / lint-imports **3 kept** / `uv lock --check` exit 0（139 packages）；零新增依赖。
+- **余留**：`risk_manager` 的 `StopLossConfig`（诊断型，负号阈值）保持只读诊断、不执行，与本批 `core/stops.py` 并存；`stops` 与 sizing/overlay 叠加顺序 = 行业上限之后、`build_target_positions` 之前（最终权重归 0）；逐 bar 止损评估为 O(持仓数)/日。
+- **状态**：Step 1-10 全通过；CHECKLIST 31/31 ✅（[CHECKLIST_p061_7](CHECKLIST_p061_7_stops_wiring.md)）；代码与文档待提交。
 

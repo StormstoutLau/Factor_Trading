@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any, Literal, cast
 if TYPE_CHECKING:  # 仅类型检查期导入，避免运行期循环（engine → config → risk_overlay）
     from core.risk_overlay import RiskOverlayConfig
     from core.sizing import SizingConfig
+    from core.stops import StopConfig
 
 
 class ExecutionPriceType(str, Enum):
@@ -521,6 +522,9 @@ class BacktestConfig:
     # 仓位管理（P-051a）；None = 零行为变更（22 条 golden 不受影响）
     sizing: "SizingConfig | None" = None
 
+    # 止损止盈（U-P061-7）；None = 零行为变更（不评估、不下单、trace 不变）
+    stops: "StopConfig | None" = None
+
     # 期货账目 / 股票负持仓（P-050）；全部默认关闭 → 零行为变更
     allow_negative_stock_positions: bool = False  # 股票负持仓研究模式（仅 STOCK 生效）
     settlement_file: Path | None = None  # 期货结算价文件；None = 用收盘价打标 proxy
@@ -586,8 +590,23 @@ class BacktestConfig:
                     else:
                         setattr(obj, key, value)
 
+        # U-P061-7：stops 默认 None，通用递归无法把 dict 构造成 StopConfig；
+        # 必须在递归前单独处理，且不修改调用方传入的 dict。
+        data = dict(config_dict)
+        sentinel = object()
+        stops_raw = data.pop("stops", sentinel)
+
         config = cls()
-        update_config(config, config_dict)
+        if stops_raw is not sentinel:
+            if stops_raw is None:
+                config.stops = None
+            elif isinstance(stops_raw, dict):
+                from core.stops import StopConfig
+
+                config.stops = StopConfig(**stops_raw)
+            else:
+                config.stops = stops_raw
+        update_config(config, data)
         return config
 
 

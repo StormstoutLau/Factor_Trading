@@ -26,7 +26,8 @@ from core.invariants import InvariantViolationError, check_all
 from core.manifest import build_manifest, write_manifest
 from core.metrics import METRICS_METHOD
 from core.sizing import apply_sizing, estimate_buy_cash
-from core.trace import TraceCollector, TraceConfig, classify_reject
+from core.stops import StopBar, StopEngine, StopState
+from core.trace import CLOSE_REASONS, TraceCollector, TraceConfig, classify_reject
 from core.execution_policy import (
     ExecutionPolicy,
     SignalTranslator,
@@ -207,6 +208,11 @@ class BacktestEngineV2:
         # P-046c：行业上限一次性告警标记
         self._industry_cap_warned: bool = False
 
+        # U-P061-7：止损状态机（cfg.stops=None 时全部保持空 → 零行为）
+        self._stop_engine: Optional[StopEngine] = None
+        self._stop_states: dict[str, StopState] = {}
+        self._stop_exit_reason: dict[str, str] = {}
+
         # 退市结算（P-012 D5 / T-9）
         self._delist_return_source: dict[str, str] = {}
         self._n_delisted_closed: int = 0
@@ -287,6 +293,21 @@ class BacktestEngineV2:
                     "抬升至 min_weight（sizing.py L322-324），weights 模式下等于全市场建仓"
                     "（F-D1）；如需下限语义，归 P-051b 策略层显式白名单"
                 )
+
+        # U-P061-7：止损仅支持股票多头（期货/负持仓研究模式显式拒绝）
+        if self.cfg.stops is not None:
+            if self.cfg.allow_negative_stock_positions:
+                raise ValueError(
+                    "stops 不支持 allow_negative_stock_positions=True（V1 仅股票多头）"
+                )
+            if self.cfg.futures_symbols:
+                raise ValueError("stops 不支持期货合约（V1 仅股票多头）")
+            if isinstance(self.cfg.stops, dict):  # 防御：外部直接赋 dict
+                from core.stops import StopConfig
+
+                self.cfg.stops = StopConfig(**self.cfg.stops)
+            self._stop_engine = StopEngine(self.cfg.stops)
+
         t0 = time.perf_counter()
         logger.info("开始设置回测引擎V2...")
 
@@ -858,17 +879,25 @@ class BacktestEngineV2:
             portfolio_value=tracker.get_total_value(),
         )
 
+        # U-P061-7：每日止损评估（收盘 bar；成交在次日开盘，无前视）
+        stop_triggers = self._evaluate_stops(date, is_rebalance_day=should_rebalance)
+
         # S1：每日触发判定（非触发日也记录，F-14；只读追加）
         if self._trace is not None:
             self._trace.on_trigger(date, trigger, should_rebalance)
 
         if should_rebalance:
             logger.info(f"触发再平衡: {date}")
-            self._execute_rebalance(date, date_index)
+            self._execute_rebalance(date, date_index, stop_reasons=stop_triggers)
+
+        # 非再平衡日 / 再平衡提前返回的兜底清仓（双订单簿去重）
+        self._submit_stop_exits(date, date_index, stop_triggers, is_rebalance_day=should_rebalance)
 
         # 更新持仓市值
         close_prices = self._exec_price(dm, "close").loc[date]
         tracker.update_market_values(date, close_prices)
+        # U-P061-7：持仓清零 → 删除止损状态（触发时不删，撤单/过期可重试）
+        self._sync_stop_states()
         # 风险 overlay 的 NAV 序列（P-048）：仅启用时维护，唯一 append 位点
         # （结算路径 L665-666 不得重复 append，否则 NAV 双计、DD 系统性低估）
         overlay_cfg = self.cfg.risk_overlay
@@ -1381,6 +1410,7 @@ class BacktestEngineV2:
                 self.pending_queue.mark_executed(order, date, trade.price)
                 if self._trace is not None:
                     self._trace.on_fill(trade, order)
+                    self._record_close_reason(date, order)
                 executed_orders.append(order)
                 logger.debug(f"待执行订单执行成功: {order.stock} {order.side.name}")
             else:
@@ -1463,8 +1493,219 @@ class BacktestEngineV2:
 
         return False
 
-    def _execute_rebalance(self, date: pd.Timestamp, date_index: int):
-        """执行再平衡"""
+    # ------------------------------------------------------------------
+    # U-P061-7：止损接入（``cfg.stops=None`` 时所有入口首行早退）
+    # ------------------------------------------------------------------
+
+    def _tag_exit_order(self, order: Any, reason_map: Optional[dict[str, str]]) -> None:
+        """退出订单打标；未启用 stops 时保持空串（默认零行为）。"""
+        if self._stop_engine is None:
+            return
+        if getattr(order, "side", None) not in (OrderSide.SELL, OrderSide.BUY_TO_COVER):
+            return
+        order.reason = (reason_map or {}).get(str(order.stock), "rebalance")
+
+    def _evaluate_stops(self, date: pd.Timestamp, *, is_rebalance_day: bool) -> dict[str, str]:
+        """逐日推进止损状态机；返回当日闩锁标的 → 平仓原因。"""
+        if self._stop_engine is None:
+            return {}
+        dm = self.dm
+        tracker = self.tracker
+        universe = self.universe
+        if dm is None or tracker is None or universe is None:
+            return {}
+        try:
+            open_row = self._exec_price(dm, "open").loc[date]
+            high_row = self._exec_price(dm, "high").loc[date]
+            low_row = self._exec_price(dm, "low").loc[date]
+            close_row = self._exec_price(dm, "close").loc[date]
+            sellable_row = universe.sellable.loc[date]
+        except (KeyError, IndexError, FileNotFoundError):
+            return {}
+
+        reasons: dict[str, str] = {}
+        for raw_code, position in tracker.get_all_positions().items():
+            code = str(raw_code)
+            if position.asset_type != AssetType.STOCK or float(position.quantity) <= 0:
+                continue
+            if code in self._stop_exit_reason:
+                reasons[code] = self._stop_exit_reason[code]
+                continue
+            values = (
+                open_row.get(code),
+                high_row.get(code),
+                low_row.get(code),
+                close_row.get(code),
+            )
+            if any(value is None or pd.isna(value) for value in values):
+                continue
+            bar = StopBar(
+                date=date,
+                open=float(values[0]),
+                high=float(values[1]),
+                low=float(values[2]),
+                close=float(values[3]),
+            )
+            state = self._stop_states.get(code)
+            if state is None:
+                entry = float(position.avg_cost) if float(position.avg_cost) > 0 else bar.close
+                self._stop_states[code] = StopState(
+                    entry_price=entry,
+                    peak_price=max(bar.high, entry),
+                    bar_count=1,
+                    entry_date=date.strftime("%Y-%m-%d"),
+                )
+                continue
+            new_state, decision = self._stop_engine.update(state, bar)
+            self._stop_states[code] = new_state
+            if decision.action != "exit":
+                continue
+            # 非再平衡日：不可卖则保留状态（bar_count 已递增），下一交易日重试
+            if not is_rebalance_day and not bool(sellable_row.get(code, False)):
+                continue
+            self._stop_exit_reason[code] = decision.reason
+            reasons[code] = decision.reason
+            logger.info(
+                "止损触发: %s %s entry=%.4f close=%.4f",
+                code,
+                decision.reason,
+                state.entry_price,
+                bar.close,
+            )
+        return reasons
+
+    def _has_inflight_sell(self, stock: str) -> bool:
+        """双订单簿检查：是否已有在途卖单。"""
+        if self.pending_queue is not None:
+            if self.pending_queue.get_pending_orders(stock, OrderSide.SELL):
+                return True
+        for info in getattr(self, "_next_day_orders", None) or []:
+            order = info["order"] if isinstance(info, dict) else info
+            if getattr(order, "stock", None) == stock and getattr(order, "side", None) == (
+                OrderSide.SELL
+            ):
+                return True
+        return False
+
+    def _submit_stop_exits(
+        self,
+        date: pd.Timestamp,
+        date_index: int,
+        triggers: dict[str, str],
+        *,
+        is_rebalance_day: bool,
+    ) -> None:
+        """为闩锁标的兜底生成全量清仓订单（再平衡日已出单时由去重跳过）。"""
+        if not triggers or self.tracker is None or self.dm is None:
+            return
+        self._trace_stop_targets(date, triggers)
+        try:
+            prices = self._exec_price(self.dm, "close").loc[date]
+        except (KeyError, IndexError, FileNotFoundError):
+            return
+        sellable_row = None
+        if not is_rebalance_day and self.universe is not None:
+            try:
+                sellable_row = self.universe.sellable.loc[date]
+            except (KeyError, IndexError):
+                sellable_row = None
+
+        targets: dict[str, TargetPosition] = {}
+        for code in triggers:
+            position = self.tracker.get_position(code)
+            if position is None or abs(float(position.quantity)) < 1e-9:
+                continue
+            if self._has_inflight_sell(code):
+                continue
+            if sellable_row is not None and not bool(sellable_row.get(code, False)):
+                continue
+            raw_price = prices.get(code)
+            price = None if raw_price is None or pd.isna(raw_price) else float(raw_price)
+            targets[code] = TargetPosition(
+                stock=code,
+                current_quantity=int(position.quantity),
+                target_quantity=0,
+                price=price,
+                weight=0.0,
+                is_exit=True,
+            )
+        if targets:
+            self._generate_rebalance_orders(date, targets, date_index, reason_map=triggers)
+
+    def _trace_stop_targets(self, date: pd.Timestamp, triggers: dict[str, str]) -> None:
+        """非再平衡日的止损目标行（保持 trace「目标 → 订单」链路完整）。"""
+        if self._trace is None or not triggers or self.tracker is None:
+            return
+        universe = self.universe
+        rows: list[dict[str, Any]] = []
+        for code in triggers:
+            position = self.tracker.get_position(code)
+            current = (
+                0
+                if position is None or abs(float(position.quantity)) < 1e-9
+                else int(position.quantity)
+            )
+            signal_value: Any = None
+            if self._composite_signal is not None and date in self._composite_signal.index:
+                if code in self._composite_signal.columns:
+                    raw = self._composite_signal.at[date, code]
+                    if raw is not None and not pd.isna(raw):
+                        signal_value = float(raw)
+            tradable = buyable = sellable = False
+            if universe is not None:
+                try:
+                    tradable = bool(universe.tradable.loc[date].get(code, False))
+                    buyable = bool(universe.buyable.loc[date].get(code, False))
+                    sellable = bool(universe.sellable.loc[date].get(code, False))
+                except (KeyError, IndexError):
+                    tradable = buyable = sellable = False
+            rows.append(
+                {
+                    "stock": code,
+                    "signal": signal_value,
+                    "target_weight": 0.0,
+                    "target_qty": 0,
+                    "current_qty": current,
+                    "is_exit": True,
+                    "tradable": tradable,
+                    "buyable": buyable,
+                    "sellable": sellable,
+                }
+            )
+        self._trace.on_targets(date, rows)
+
+    def _sync_stop_states(self) -> None:
+        """持仓清零 / 非股票多头 → 删除止损状态与闩锁。"""
+        if self._stop_engine is None or self.tracker is None:
+            return
+        for code in list(self._stop_states):
+            position = self.tracker.get_position(code)
+            if (
+                position is None
+                or abs(float(position.quantity)) < 1e-9
+                or position.asset_type != AssetType.STOCK
+            ):
+                self._stop_states.pop(code, None)
+                self._stop_exit_reason.pop(code, None)
+
+    def _record_close_reason(self, date: pd.Timestamp, order: Any) -> None:
+        """成交后持仓清零 → 写 trace 平仓原因（仅 stops 相关订单有 reason）。"""
+        if self._trace is None or self.tracker is None:
+            return
+        reason = str(getattr(order, "reason", ""))
+        if reason not in CLOSE_REASONS:
+            return
+        position = self.tracker.get_position(str(order.stock))
+        if position is None or abs(float(position.quantity)) < 1e-9:
+            self._trace.on_close(date, str(order.stock), reason)
+
+    def _execute_rebalance(
+        self,
+        date: pd.Timestamp,
+        date_index: int,
+        stop_reasons: Optional[dict[str, str]] = None,
+    ):
+        """执行再平衡（``stop_reasons`` 为当日止损闩锁标的 → 最终权重置 0）"""
         signal_df = self._composite_signal
         assert signal_df is not None
         if date_index >= len(signal_df):
@@ -1479,12 +1720,15 @@ class BacktestEngineV2:
         assert optimizer is not None and tracker is not None
 
         # 取消过期订单（P-014 D5：两条执行路径共用「再平衡刷新订单簿」语义）
+        # U-P061-7：stops 启用时撤单范围扩为「信号域 ∪ 当前持仓」，避免域外止损单重复
+        cancel_scope = set(signal_df.columns)
+        if self._stop_engine is not None:
+            cancel_scope |= set(tracker.get_all_positions())
         if self.pending_queue:
-            available_stocks = set(signal_df.columns)
-            for stock in available_stocks:
+            for stock in cancel_scope:
                 self.pending_queue.cancel_orders(stock, date)
         elif getattr(self, "_next_day_orders", None):
-            self._cancel_next_day_orders(date, set(signal_df.columns))
+            self._cancel_next_day_orders(date, cancel_scope)
 
         # 获取因子信号
         daily_signal = signal_df.iloc[date_index]
@@ -1705,6 +1949,13 @@ class BacktestEngineV2:
                         projection.l1_deviation,
                     )
 
+        # U-P061-7：止损闩锁 → 最终权重置 0（所有缩放层之后；禁止同日重建）
+        if stop_reasons:
+            target_weights = target_weights.reindex(
+                target_weights.index.union(list(stop_reasons)), fill_value=0.0
+            )
+            target_weights.loc[list(stop_reasons)] = 0.0
+
         targets = build_target_positions(
             target_weights,
             current_positions,
@@ -1778,9 +2029,11 @@ class BacktestEngineV2:
 
         # 生成交易订单
         if self._execution_policy is not None:
-            self._generate_orders_via_policy(date, target_weights, date_index)
+            self._generate_orders_via_policy(
+                date, target_weights, date_index, reason_map=stop_reasons
+            )
         else:
-            self._generate_rebalance_orders(date, targets, date_index)
+            self._generate_rebalance_orders(date, targets, date_index, reason_map=stop_reasons)
 
     def _industry_tags(self, date: pd.Timestamp) -> Optional[pd.Series]:
         """行业标签（P-046c）；整体缺失/日期缺失 → 一次性 warning 并返回 None。"""
@@ -1797,7 +2050,11 @@ class BacktestEngineV2:
         return table.loc[date]
 
     def _generate_orders_via_policy(
-        self, date: pd.Timestamp, target_weights: pd.Series, date_index: int
+        self,
+        date: pd.Timestamp,
+        target_weights: pd.Series,
+        date_index: int,
+        reason_map: Optional[dict[str, str]] = None,
     ):
         """通过 ExecutionPolicy 抽象层生成再平衡订单
 
@@ -1808,6 +2065,7 @@ class BacktestEngineV2:
             date: 再平衡日期
             target_weights: 优化器输出的目标权重
             date_index: 日期索引
+            reason_map: 止损闩锁标的 → 平仓原因（U-P061-7）
         """
         # 收集当前持仓
         tracker = self.tracker
@@ -1850,6 +2108,7 @@ class BacktestEngineV2:
 
         # 3. 订单入队/执行
         for order in all_orders:
+            self._tag_exit_order(order, reason_map)
             if self._trace is not None:
                 self._trace.on_order_created(order)
             if self.pending_queue:
@@ -1864,11 +2123,13 @@ class BacktestEngineV2:
         date: pd.Timestamp,
         targets: dict[str, TargetPosition],
         date_index: int,
+        reason_map: Optional[dict[str, str]] = None,
     ):
         """生成再平衡订单
 
         先卖出（含清仓与减仓）再买入：订单队列路径无资金校验，
         卖出先成交可在同一开盘把回款计入现金，避免不必要的负现金。
+        ``reason_map``（U-P061-7）为止损闩锁标的 → 平仓原因。
         """
         orders = []
         exits: list[PendingOrder] = []
@@ -1883,6 +2144,7 @@ class BacktestEngineV2:
                 if qty <= 0:
                     continue
                 order = create_pending_order(target.stock, OrderSide[side_name], int(qty), date)
+                self._tag_exit_order(order, reason_map)
                 if self._trace is not None:
                     self._trace.on_order_created(order)
                 if side_name in ("SELL", "BUY_TO_COVER"):
@@ -2032,6 +2294,7 @@ class BacktestEngineV2:
                 executed_count += 1
                 if self._trace is not None:
                     self._trace.on_fill(trade, order)
+                    self._record_close_reason(date, order)
             else:
                 failed_orders.append(order_info)
 

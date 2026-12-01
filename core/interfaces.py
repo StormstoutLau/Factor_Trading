@@ -412,8 +412,8 @@ class IPendingOrderQueue(Protocol):
         """添加订单"""
         ...
 
-    def get_pending_orders(self) -> list[Any]:
-        """获取待执行订单"""
+    def get_pending_orders(self, stock: Any | None = None, side: Any | None = None) -> list[Any]:
+        """获取待执行订单（可按标的/方向过滤）"""
         ...
 
     def mark_executed(self, order: Any, date: pd.Timestamp, price: float) -> None:

@@ -261,7 +261,16 @@ def test_t_a08_finalize_contract(tmp_path: Path) -> None:
         "BUY_TO_COVER": 0,
     }
     assert payload["reconcile"]["residual"] == pytest.approx(0.0)
-    assert CLOSE_REASONS == {"rebalance", "final_liquidation", "delisted", "unknown"}
+    assert CLOSE_REASONS == {
+        "rebalance",
+        "stop_loss",
+        "trailing_stop",
+        "take_profit",
+        "time_stop",
+        "final_liquidation",
+        "delisted",
+        "unknown",
+    }
 
 
 def test_t_a09_alignment_residual_closed_form(tmp_path: Path) -> None:

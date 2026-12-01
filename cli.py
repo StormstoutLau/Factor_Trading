@@ -25,6 +25,21 @@ if str(_project_root) not in sys.path:
     sys.path.insert(0, str(_project_root))
 
 
+def _build_stops(args: argparse.Namespace):
+    """U-P061-7：由 CLI flags 构造 StopConfig；全部缺省 → None。"""
+    from core.stops import StopConfig
+
+    stop_kwargs = {
+        "stop_loss_pct": args.stop_loss,
+        "trailing_stop_pct": args.trailing_stop,
+        "take_profit_pct": args.take_profit,
+        "time_stop_days": args.time_stop_days,
+        "trailing_activate_pct": args.trailing_activate,
+    }
+    stop_kwargs = {key: value for key, value in stop_kwargs.items() if value is not None}
+    return StopConfig(**stop_kwargs) if stop_kwargs else None
+
+
 def cmd_run(args: argparse.Namespace) -> None:
     """Run a single backtest."""
     print("=" * 70)
@@ -42,6 +57,7 @@ def cmd_run(args: argparse.Namespace) -> None:
         from core.factory import create_default_engine
 
         data_dir = args.data_dir or "./demo_data"
+        stops = _build_stops(args)
         config = BacktestConfig(
             data_dir=Path(data_dir),
             factor_files=args.factors.split(",") if args.factors else ["factor_value.pkl"],
@@ -71,6 +87,7 @@ def cmd_run(args: argparse.Namespace) -> None:
             dump_layers_dir=Path(args.trace_dir) if args.trace_dir else None,
             audit_trace_dir=Path(args.audit_trace_dir) if args.audit_trace_dir else None,
             audit_trace_full=bool(args.audit_trace_full),
+            stops=stops,
         )
 
         print(f"\n  Data Dir:    {data_dir}")
@@ -324,6 +341,21 @@ Examples:
     )
     run_parser.add_argument(
         "--audit-trace-full", action="store_true", help="审计追溯写全 universe 行（研究用）"
+    )
+    run_parser.add_argument(
+        "--stop-loss", type=float, help="固定止损阈值（正数，0.10 = 相对建仓价 -10%%）"
+    )
+    run_parser.add_argument(
+        "--trailing-stop", type=float, help="移动止损阈值（正数，0.08 = 自峰值回撤 8%%）"
+    )
+    run_parser.add_argument(
+        "--take-profit", type=float, help="止盈阈值（正数，0.20 = 相对建仓价 +20%%）"
+    )
+    run_parser.add_argument(
+        "--time-stop-days", type=int, help="时间止损（持仓 bar 数上限，建仓日 = 1）"
+    )
+    run_parser.add_argument(
+        "--trailing-activate", type=float, help="移动止损激活阈值（正数，缺省=建仓即激活）"
     )
 
     # ── `test` command ────────────────────────────────────────────────────────

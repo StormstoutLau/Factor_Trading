@@ -233,6 +233,9 @@ class VectorBacktestEngine:
             unsupported.append("futures_symbols")
         if self.cfg.get("allow_negative_stock_positions"):
             unsupported.append("allow_negative_stock_positions")
+        # U-P061-7：止损状态机仅 V2 支持（V3 无订单/成交链路，无法执行延迟平仓）
+        if self.cfg.get("stops"):
+            unsupported.append("stops")
         if unsupported:
             raise ValueError(
                 "V3 向量引擎不支持 P-050 能力: "

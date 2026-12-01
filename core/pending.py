@@ -88,6 +88,9 @@ class PendingOrder:
         self.retry_count = 0
         self.fallback_stock: Optional[str] = None  # 备选替补股票
         self._filled_qty: int = 0  # 部分成交数量
+        # U-P061-7：退出订单原因（stop_loss/trailing_stop/take_profit/time_stop/rebalance）；
+        # 未启用 stops 时保持空串，既有行为零变化。
+        self.reason: str = ""
 
     @property
     def filled_qty(self) -> int:
