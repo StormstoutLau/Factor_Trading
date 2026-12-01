@@ -3582,7 +3582,7 @@ L2 两项 + L4 全部落地 → P-011 golden 全局基线 → P-011 统计规范
   - 并入：证据编号 + 可信度四档（已披露证实 / 有依据推断 / 未核实线索 / 被反证）→ **U-TSP-1**；三态退出码 + 展示层「缺口不当 0」→ **U-TSP-3**（避免双跟踪源）。
 - **核心判断**：TSP 补「**回测可复核性**」（前视检测 / 快照 / 嵌套 walk-forward）；Vibe-Research 补「**研究产物可审计性**」（计算 DAG / 冲突登记 / 证据-可信度标注）。二者共同指向「让 AI 参与的产出可被机械核验」——正是我方 Spec Workflow 已在**内部文档**层做的事，缺的是延伸到**运行产物**层。
 - **不吸收**：Tivelo 代码（许可）、168 数据端点、React 前端、AI 研究助手、自动 re-plan 循环（会绕过用户裁决）。
-- **状态**：**台账登记完成，未开工**；两份 APPENDIX 已落盘；**未 commit**（待用户授权）。
+- **状态**：**台账登记完成，未开工**；两份 APPENDIX 已落盘并入库（本批 docs commit）。
 
 ---
 
@@ -3601,7 +3601,7 @@ L2 两项 + L4 全部落地 → P-011 golden 全局基线 → P-011 统计规范
   - **U-UI-3（P2）**：单一数据契约（`docs/REPORT_CONTRACT.md`）+ `services/mcp_server.py` 四只读工具 —— 学 OpenBB 多消费面，解决「四条路径各读各的」。
 - **明确不做**：Fincept 的 C++/Qt 桌面与 AGPL 代码、37 个 AI agent / 地缘 / 航运、Node Editor（与「配置即代码」及 `code_hash` 可追溯性冲突）、React/Node 构建链（与单文件离线约束冲突）、Lightweight Charts（U-P061-10 已裁决）、OpenBB Workspace（闭源）。
 - **交付**：[APPENDIX_ui_upgrade_analysis](APPENDIX_ui_upgrade_analysis.md)（我方实证 + 社区画像 + 可借鉴/不借鉴清单 + 三步路线）。
-- **状态**：**台账登记完成，未开工**；**未 commit**（待用户授权）。
+- **状态**：**台账登记完成**；U-UI-1 已实施（commit `550b2ba`，G-09 关闭）；APPENDIX 随本批 docs commit 入库。
 
 ### 3.116 U-UI-1 Streamlit 接真数据（G-09 关闭，2026-12-02）
 
@@ -3635,5 +3635,5 @@ L2 两项 + L4 全部落地 → P-011 golden 全局基线 → P-011 统计规范
   - demo 单月 → `monthly_returns` 空；无回撤 → `top_drawdowns` 空；页面显示「未采集/不足」。
   - Streamlit 1.67 对 9 处 `use_container_width` 报弃用预告 → 登记 **U-UI-4（P3）**，与版本下限提升合并决策。
   - 「因子 IC / 相关矩阵 / 衰减」「Brinson 归因」「实盘 Guard」三类数据不在 run 产物中，页面显式「未采集」，不以随机数或 0 代替。
-- **状态**：**G-09 关闭**；mypy / black / AppTest 三口径通过；**未 commit**（待用户授权）。
+- **状态**：**G-09 关闭**；mypy / black / AppTest 三口径通过；代码与台账 commit `550b2ba`。
 
