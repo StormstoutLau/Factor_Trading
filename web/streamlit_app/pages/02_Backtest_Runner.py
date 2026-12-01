@@ -46,7 +46,7 @@ def render() -> None:
 
     col1, col2 = st.columns(2)
     with col1:
-        config_path = st.text_input("配置文件路径", value="configs/baseline.yaml")
+        data_dir = st.text_input("数据目录（--data-dir）", value="./demo_data")
         output_dir = st.text_input("输出目录（--audit-trace-dir）", value="outputs/run_demo")
         initial_capital = st.number_input(
             "Initial Capital",
@@ -84,8 +84,12 @@ def render() -> None:
         commission = st.number_input("Commission Rate", value=0.0003, format="%.4f", step=0.0001)
 
     st.markdown("---")
-    command = f'python cli.py run --config "{config_path}" ' f'--audit-trace-dir "{output_dir}"' + (
-        " --audit-trace-full" if trace_full else ""
+    command = (
+        f'python cli.py run --data-dir "{data_dir}" '
+        f"--start-date {start_date} --end-date {end_date} "
+        f"--capital {initial_capital} --optimizer {opt_method} "
+        f"--rebalance {rebalance_freq} --commission {commission} "
+        f'--audit-trace-dir "{output_dir}"' + (" --audit-trace-full" if trace_full else "")
     )
     st.code(command, language="powershell")
     st.caption(
