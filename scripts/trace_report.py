@@ -51,6 +51,9 @@ AUX_FILES = (
     "pending_order_events.csv",
 )
 
+# 第五段输入（U-TSP-1）：可选，缺失显示「未采集」，不进 missing[]、不影响 exit_code
+LOOKAHEAD_FILE = "lookahead.json"
+
 EMPTY = "—"
 
 
@@ -78,6 +81,7 @@ def _missing_payload() -> dict[str, Any]:
         "checks": {},
         "counts": {},
         "cross_check": "skipped",
+        "lookahead": None,
         "exit_code": 0,
     }
 
@@ -98,6 +102,22 @@ def _scan_aux(run_dir: Path, payload: dict[str, Any]) -> dict[str, Any]:
             elif name == "manifest.json":
                 payload["degraded"].append("run_identity")
     return aux
+
+
+def _load_lookahead(run_dir: Path, payload: dict[str, Any]) -> dict[str, Any] | None:
+    """读取可选的 ``lookahead.json``（U-TSP-1）；缺失返回 None，损坏记 degraded。"""
+    path = run_dir / LOOKAHEAD_FILE
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        payload["degraded"].append("lookahead")
+        return {"status": "error", "reason": "invalid_json"}
+    if not isinstance(data, dict):
+        payload["degraded"].append("lookahead")
+        return {"status": "error", "reason": "invalid_json"}
+    return data
 
 
 def _cross_check(
@@ -162,6 +182,7 @@ def analyze(run_dir: Path) -> tuple[dict[str, Any], dict[str, pd.DataFrame], boo
         return payload, frames, False
 
     frames = {"day": day_df, "order": order_df, "fill": fill_df}
+    payload["lookahead"] = _load_lookahead(run_dir, payload)
     counts = alignment.get("counts") or {}
     reconcile = alignment.get("reconcile") or {}
 
@@ -438,13 +459,74 @@ def _render_svg(
     return "".join(parts)
 
 
+def _section_lookahead(lookahead: dict[str, Any] | None) -> str:
+    """第五段：未来数据检查（只读 lookahead.json；缺失显示未采集，不渲染时间戳）。"""
+    title = "<h2>5. 未来数据检查</h2>"
+    if not isinstance(lookahead, dict):
+        return (
+            title + '<p class="source">未采集（运行 scripts/lookahead_check.py 生成 '
+            "lookahead.json）</p>"
+        )
+
+    status = str(lookahead.get("status", "unknown"))
+    color = "#1b5e20" if status == "no_difference" else "#b71c1c"
+    cut_points = lookahead.get("cut_points") or []
+    tolerance = lookahead.get("tolerance") or {}
+    rows = [
+        ("状态", f'<b style="color:{color}">{_fmt(status)}</b>'),
+        ("截点数", str(len(cut_points))),
+        (
+            "完成 / 失败",
+            f"{_fmt(lookahead.get('checked', 0))} / {_fmt(lookahead.get('failed', 0))}",
+        ),
+        ("容差", f"rtol={_fmt(tolerance.get('rtol'))} atol={_fmt(tolerance.get('atol'))}"),
+    ]
+    body = (
+        '<table class="kv">'
+        + "".join(f"<tr><th>{_fmt(label)}</th><td>{value}</td></tr>" for label, value in rows)
+        + "</table>"
+    )
+    if cut_points:
+        body += (
+            '<p class="source">截点：' + _fmt("、".join(str(item) for item in cut_points)) + "</p>"
+        )
+
+    differences = lookahead.get("differences") or []
+    if differences:
+        shown = differences[:20]
+        header = "".join(
+            f"<th>{name}</th>" for name in ("截点", "变体", "标的", "基线", "扰动后", "绝对差")
+        )
+        lines = []
+        for item in shown:
+            lines.append(
+                "<tr>"
+                f"<td>{_fmt(item.get('cut'))}</td>"
+                f"<td>{_fmt(item.get('variant'))}</td>"
+                f"<td>{_fmt(item.get('code'))}</td>"
+                f"<td>{_fmt(item.get('baseline'))}</td>"
+                f"<td>{_fmt(item.get('tampered'))}</td>"
+                f"<td>{_fmt(item.get('abs_diff'))}</td>"
+                "</tr>"
+            )
+        body += f'<table class="grid"><tr>{header}</tr>{"".join(lines)}</table>'
+        if len(differences) > len(shown):
+            body += f'<p class="source">差异共 {len(differences)} 条，仅展示前 {len(shown)} 条</p>'
+
+    boundary = lookahead.get("boundary")
+    if boundary:
+        body += f'<p class="source">{_fmt(boundary)}</p>'
+    return title + body
+
+
 def render_html(payload: dict[str, Any], frames: dict[str, pd.DataFrame]) -> str:
-    """渲染单文件离线 HTML（四块：摘要 / 热力 / 日视图 / 单票时间轴）。"""
+    """渲染单文件离线 HTML（五块：摘要 / 热力 / 日视图 / 单票时间轴 / 未来数据检查）。"""
     body = (
         _section_summary(payload)
         + _section_heatmap(frames)
         + _section_day(frames)
         + _section_timeline(frames)
+        + _section_lookahead(payload.get("lookahead"))
     )
     return (
         '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">'
