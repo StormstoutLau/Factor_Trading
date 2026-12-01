@@ -85,4 +85,4 @@
 | 类型 / 格式 | mypy 14 目录 **167 files 0**；black **343 unchanged** |
 | 边界 / 锁文件 | lint-imports **3 kept / 0 broken**；`uv lock --check` exit 0 |
 | 台账 | PROGRESS §1.4（U-TSP-1 → done）+ §3.118；CHANGELOG Unreleased/Added |
-| 判定 | **PASS**（纯增量；默认零行为；能力边界已声明）；待用户授权提交 |
+| 判定 | **PASS**（纯增量；默认零行为；能力边界已声明）；commit `cb8b1a5`；CI run 46719032545 四 job 全绿，批次关闭 |
