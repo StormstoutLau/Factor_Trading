@@ -3,7 +3,7 @@
 > **批次**: **P-060b**（P-060 三批中的第二批；P-060a 已关闭，P-060c 待启动）
 > **上游**: [DESIGN_p060](DESIGN_p060_module_verification.md)（§5 卡片 / §7 覆盖率预算 / §8 G1-G10 / §11 I1-I10 / §13 DoD）· [IMPL_p060b](IMPL_p060b_implementation.md)（§2 C-B01..C-B20 / §3 D-B1..D-B3 / §4 38 例 / §6 门禁 / §9 Step 6 复审）· [REVIEW_p060_step4](REVIEW_p060_step4.md)
 > **作者**: DeepSeek-V4.1-Flash（Step 6/8 复审为独立只读 agent，作者≠复审员，RULE-5）
-> **状态**: **Step 9 TDD PASS（2026-12-02）→ 待 Step 10 验收/台账/提交**
+> **状态**: **Step 10 PASS（2026-12-02）→ 批次关闭**（commit `7aae4d2`；CI run **46814693177** 四 job 全绿）
 > **实测列规则（RULE-1）**: 仅允许 `✅ + 证据` / `❌ + 证据` / `[待 Step 9]` / `[待 Step 10]`；**禁止预填**
 
 **基线读数（@`4e813b4`）**：collect **1652**（1651 passed + 1 skipped）/ golden **22** / `-k p059` **63** / `-k p060` **54** / mypy **167 files 0** / black **343** / lint-imports **3 kept** / `uv lock --check` **exit 0**。
@@ -84,7 +84,7 @@
 
 | ID | 验收项 | DoR | 证据出口 | 实测 |
 |----|--------|-----|----------|------|
-| E1 | **D-B1** 登记：T-B16 只测默认 500；`event_log` 落账不实现、不改生产；**U-P060b-1** 入 PROGRESS（P3 决策） | S5 §3 | IMPL §9 + PROGRESS | [待 Step 10] |
+| E1 | **D-B1** 登记：T-B16 只测默认 500；`event_log` 落账不实现、不改生产；**U-P060b-1** 入 PROGRESS（P3 决策） | S5 §3 | IMPL §9 + PROGRESS | ✅ U-P060b-1 已入 PROGRESS §1.4（P3 pending） |
 | E2 | **D-B2** 登记：T-B18a 用 `mock.FakeTransport` 覆盖帧行为，T-B18b 覆盖 broker_api 占位 | S5 §3 | 读码 + 用例 | ✅ b18a/b 2 passed |
 | E3 | **D-B3** 登记：T-B11a/b 用 argparse `SystemExit(2)` + `sqlite3.OperationalError` 透传 | S5 §3 | 读码 + 用例 | ✅ b11a/b 2 passed |
 | E4 | **Step 6 复审**：PASS-WITH-COMMENTS / 0 P1 / 0 P2 / 3 P3 全部回写 IMPL §9 | RULE-5 | IMPL §9 | ✅ 已回写 |
