@@ -213,7 +213,8 @@
 | **P-057** | **regime 自适应深化（HMM + 参数集切换）** | 总纲 L274；前置 P-051 | **pending（2026-11-20 建行）** | P3 |
 | **P-058** | **截面多空/月差模板** | 总纲 L275；前置 P-050/051/056 | **pending（2026-11-20 建行）** | P3 |
 | **P-060a** | **模拟数据驱动的模块级三层验证（第一批：core 单元 54 例）** | 总纲外追加（P-060 拆 a/b/c，U-P060-2）；**T1**（新增 `tests/`） | **done（2026-11-24）**：54 例（execution_cost 10 / factor 16 / rebalance 17 / diagnostics 7 / event_log 4）；collect **1503 → 1557**；covA 四包 **88.07%**（core 89.56%）；CHECKLIST **62/62 ✅**；commit `4bb9eaa` + 关闭回填 `fdd3adf`；CI run `45325309685` 四 job 全绿；详见 §3.111 | P2 |
-| **P-060b** | **模拟数据驱动的模块级三层验证（第二批：services/live 集成 38 例）** | P-060 三批拆分（U-P060-2）；DESIGN_p060 §5 卡片已冻结（T-B01..B19 / 5 测试文件）；**T1** | **pending（2026-11-25 建行；DESIGN 已冻结、无设计成本，P-060a 关闭后即可开工）** | P3 |
+| **P-060b** | **模拟数据驱动的模块级三层验证（第二批：services/live 集成 38 例）** | P-060 三批拆分（U-P060-2）；DESIGN_p060 §5 卡片已冻结（T-B01..B19 / 5 测试文件）；**T1** | **done（2026-12-02，Step 1-10 全通过）**：5 测试文件 **38 例**（market_gateway 13 / bus 7 / worker 5 / ws_api 6 / adapters 7）；collect **1652 → 1690** / `-k p060` **92** / 全量 **1689 passed + 1 skipped** / golden **22 零重录** / p059 **63** / mypy **167·0** / black **343 → 348** / covA 四包 **89.96%**（services **86.17%** / live **91.91%** / market_gateway **100%**）；零生产改动；CHECKLIST **50/50 ✅**（[CHECKLIST_p060b](CHECKLIST_p060b_module_verification.md)）；Step 6/8 异构复审 PASS-WITH-COMMENTS；详见 §3.119 | P3 |
+| U-P060b-1 | API 未捕获异常是否落 `event_log` 审计（T-B16 偏差 D-B1） | [IMPL_p060b §3](IMPL_p060b_implementation.md) + [CHECKLIST_p060b §5](CHECKLIST_p060b_module_verification.md)；`services/api.py` 无全局 exception handler，500 仅默认行为 | **pending（2026-12-02 建行；P3 决策，本批不改生产）** | P3 |
 | **P-060c** | **模拟数据驱动的模块级三层验证（第三批：全量层 12 例 + 覆盖率脚本 + 分类清单 + 分支覆盖首采）** | P-060 三批拆分；DESIGN_p060 §6（T-C01..C04）；交付 `scripts/coverage_snapshot.py` + `docs/coverage_baseline.json` + 模块分类 106/106 + 分支覆盖首采（`source=p060c-first`）；**硬前置 P-060b** | **pending（2026-11-25 建行；⚠️ P-061 已新增 2 源 + 4 测试文件改变覆盖率分母，重采基线须基于 P-061 之后 HEAD）** | P3 |
 | G-P060-13 | `factor` 单文件 **76.7%**（211/275）低于 ≥80%，差 9 行；主体 `FactorCombiner.combine`（[factor.py](../core/factor.py#L514-L566)，53 行）不在 T-A06..A10 卡片范围 | [CHECKLIST_p060a §7](CHECKLIST_p060a_module_verification.md)（F-15 / U-P060-9）；登记不放宽 | **pending（关闭路径 = P-060c 补 2 例：`combine({})` → ValueError / Series-DataFrame 合成 + 权重缺省 warning；待用户裁决）** | P3 |
 | U-P060-7 | CI 是否接入覆盖率 artifact | [CHECKLIST_p060a §7](CHECKLIST_p060a_module_verification.md) DD7；本批不改 `.github/workflows/` | **pending（决策；三批稳定后再议，沿 U-P061-6 同型）** | P3 |
@@ -3667,4 +3668,13 @@ L2 两项 + L4 全部落地 → P-011 golden 全局基线 → P-011 统计规范
 - **门禁**：collect **1625 → 1652** / 全量 **1651 passed + 1 skipped**（`MPLBACKEND=Agg`）/ golden **22 零重录** / p059 **63**（测试名避开 `p059` 关键词）/ mypy **167 files 0** / black **343** / lint-imports **3 kept** / `uv lock --check` exit 0；零新增依赖，引擎零 diff。
 - **余留/边界**：闭包/全局/磁盘绕过入参不在覆盖范围；argparse 阶段中断不产 cancelled 报告；U-VR-2 冲突登记仍留 U-VR 批。
 - **状态**：Step 1-10 全通过；CHECKLIST 27/27 ✅（[CHECKLIST_u_tsp_1](CHECKLIST_u_tsp_1_lookahead.md)）；commit `cb8b1a5`；CI run **46719032545** 四 job 全绿，批次关闭。
+
+### 3.119 P-060b services/live 集成层 38 例（2026-12-02）
+
+- **触发**：用户「分析后续任务优先级」→ 选择 **P-060b**（DESIGN 已冻结、零设计成本，P-060c 硬前置）。
+- **交付**：5 个测试文件 **38 例**——`test_p060b_market_gateway.py` 13（T-B01..B05）/ `test_p060b_bus_protocol.py` 7（T-B06..B09）/ `test_p060b_trading_worker.py` 5（T-B10..B12）/ `test_p060b_ws_api.py` 6（T-B13..B16）/ `test_p060b_adapters_frames.py` 7（T-B17..B19）；全部测试侧替身（monkeypatch / fake Redis / fake bus / 注入 clock），零生产改动、零新依赖。
+- **设计偏差（P3，已登记）**：**D-B1** `services/api.py` 无全局 exception handler / `event_log` 落账 → T-B16 只测默认 500，登记 **U-P060b-1**；**D-B2** `broker_api.py` 无帧解析 → T-B18a 用 `mock.FakeTransport`、T-B18b 验占位降级；**D-B3** `trading_worker.main` 无独立配置校验 → T-B11a argparse `SystemExit(2)` + T-B11b `sqlite3.OperationalError` 透传。
+- **门禁**：collect **1652 → 1690** / 全量 **1689 passed + 1 skipped**（`MPLBACKEND=Agg`，182.06s）/ `-k p060` **92** / `-k p060b` **38**（复跑 3 次一致）/ golden **22 零重录** / p059 **63** / mypy **167 files 0** / black **343 → 348** / lint-imports **3 kept** / `uv lock --check` exit 0 / 场景 **18 条 7 层**；covA 四包 **11633/12931 = 89.96%**（core 89.95 / live **91.91** / services **86.17** / strategies 93.54；`market_gateway` **100%**）。
+- **复审**：Step 6 IMPL **PASS-WITH-COMMENTS**（0 P1/P2 / 3 P3 已回写）；Step 8 一致性 **PASS-WITH-COMMENTS**（0 P1/P2 / 3 P3 已回写）。
+- **状态**：Step 1-10 验收 PASS；CHECKLIST **50/50 ✅**（[CHECKLIST_p060b](CHECKLIST_p060b_module_verification.md)）；提交与 CI 待用户授权后回填。
 
