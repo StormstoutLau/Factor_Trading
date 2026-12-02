@@ -173,3 +173,16 @@ uv lock --check
   5. P3 损坏 `lookahead.json` 无测试 → E2 增加子场景：非法 JSON → `{"status":"error","reason":"invalid_json"}` + `degraded` 含 `lookahead` + `trace_report` 仍 `exit 0`。
 - **补测**：执行 `pytest tests/test_u_tsp_1_lookahead.py tests/test_p061_trace_report.py` → **35 passed**；mypy **167 files 0**。
 - **下一步**：Step 7 CHECKLIST → Step 9 全量门禁。
+
+## 8. 关闭后异构终审记录（2026-12-02，批次关闭后追加）
+
+- **方式**：全新独立 agent（不携带 Step 2/4/6 任何复审结论），只读复核已合入 `cb8b1a5` 的代码与文档。
+- **结论**：**PASS-WITH-COMMENTS**，0 阻断，**无需代码修复**。4 P2 + 2 P3 全部为边界行为/契约明确化：
+  1. P2 `_select_cuts` 去重后截点数可能 `< max_points`（[lookahead.py L264-270](file:///f:/Coding/Factor_Trading_v3.0/core/lookahead.py#L264-L270)）→ **既有设计**：DESIGN D2 已登记「选中集可能 < k + 空集 insufficient_data」不变量，A6 锁定确定性，不改。
+  2. P2 `Mapping` 含不可转 float 的 value → 异常被捕获记 `exception`（L320-328）→ **既有防线**：行为正确；补测试属契约明确化，登记观察不扩例。
+  3. P2 `signal_fn` 输出索引**重复**时 `Series.get` 返回 Series → `_to_float` 转 NaN → 可能漏报（L357-363）→ **契约外输入**（输出索引应为唯一 code）；登记 **O-UT1-6**：实施侧如遇重复索引输出，行为等同 NaN，依赖 `signal_fn` 契约自律。
+  4. P2 `inf/-inf/0` 保持原值（L309-315）→ **设计意图**（U-UT1-3 明确声明），不改。
+  5. P3 argparse 阶段中断不产 cancelled 报告 → **已知边界**（Step 6 复审第 4 项已登记），不改。
+  6. P3 第五段非 dict 判定覆盖 None/非法类型 → 行为正确（缺失显示「未采集」、损坏显示 `invalid_json`），不改。
+- **登记**：O-UT1-6（输出索引重复 → 按 NaN 处理，契约外）；其余 5 项均已有设计/测试/文档覆盖。
+- **判定**：批次维持关闭，台账/门禁读数不变。
