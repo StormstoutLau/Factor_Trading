@@ -235,10 +235,44 @@
 | U-UI-2 | **`Ctrl+K` 命令面板 + 表格原生排序/筛选**（P-061 HTML 加固） | [APPENDIX_ui_upgrade_analysis §3 P1/P2](APPENDIX_ui_upgrade_analysis.md)：Bloomberg 核心交互是**命令输入**（`AAPL US Equity DES`）而非菜单；Vibe-Research 用 `⌘K`；我方 P-061 单票时间轴是「按票 + 按日」二维导航，命令面板天然契合（候选由已渲染的 `trace_id` 生成）。表格现状为静态 `<table>`（日视图 15 列），无排序/筛选 | **pending（2026-11-27 建行）**：**纯原生 JS，无依赖**——`Ctrl+K` 唤起 → `000001` / `2024-01-15` / `run:<id>` 直达锚点（约 40-60 行）；表格加排序 + 列筛选（约 60 行），>500 行默认折叠按日分组；**不引入 Perspective / AG Grid** | **P2** |
 | U-UI-3 | 单一数据契约 + MCP 只读接口（学 OpenBB「connect once, consume everywhere」） | [APPENDIX_ui_upgrade_analysis §3 P2](APPENDIX_ui_upgrade_analysis.md)：OpenBB ODP（Apache-2.0）= 「一个数据层 → Python SDK / Workspace UI / Excel / **MCP** / REST」五消费面；我方 `core/` → `scripts/*.py` → `services/` → 前端**四条路径各读各的**，无统一契约 | **pending（2026-11-27 建行）**：① `docs/REPORT_CONTRACT.md` 把 run 产物定为唯一契约（P-061 三 CSV + `alignment.json` 为雏形，写侧唯一 = 引擎，与 P-054 单 writer 一致）；② `services/mcp_server.py` 四只读工具（`list_runs` / `get_metrics` / `get_trace` / `check_alignment`），供 Claude Code / Cursor 直接查回测结果 | **P2** |
 | U-UI-4 | Streamlit `use_container_width` 弃用迁移（→ `width="stretch"/"content"`） | U-UI-1 运行时冒烟发现：Streamlit **1.67** 对 `web/` 内 **9 处**（6 文件）`use_container_width=True` 输出弃用警告（「will be removed after 2025-12-31」）。未在本批改用 `width=`，因 `pyproject.toml` 下限仍是 `streamlit>=1.28.0`（该参数在旧版不存在） | **pending（2026-12-02 建行）**：与「提升 `[web]` extra 版本下限」合并决策——确认 ≥1.45 后一次性替换 9 处并锁下限，避免双版本兼容分支 | P3 |
+| **A-2026-12-04** | **框架级架构与正确性审计立项（A-01..A-23：3 P1 / 10 P2 / 10 P3；初版 4/9/6 → 复核 3/9/9 → 终审 3/10/10）** | [初版审计](REVIEW_framework_audit_2026-12-04.md) + [独立复核](REVIEW_framework_audit_recheck_2026-12-04.md) + [终审](REVIEW_framework_audit_final_2026-12-04.md)：三维取证 + 主审复核 + 独立复核 + 反证式终审（含 1 条 E2 探针）@`916825a`；明细见 §1.4.1 | **pending（2026-12-04 建行；A-01..A-03 为阻断项）** | **P1** |
 
 > **TSP 调研关联**：嵌套 walk-forward（inner/outer 嵌套 + purge/embargo + `selected`/`cross`/`benchmark` 三类证据行 + 稳健分 `0.6×中位+0.4×最差`）的落地参考已并入 **U-P051b-11** 与 **U-P051b-8** 行；分析全文见 [APPENDIX_tsp_reuse_analysis](APPENDIX_tsp_reuse_analysis.md)。**许可红线**：TSP 主体 MIT，但自研 Tivelo 引擎为 **PolyForm Noncommercial 1.0.0**（商用需授权）——设计思想可学，代码不可复制。
 
 > 状态说明：上表仅有决策态 `pending`（未开工）。开工后执行态由工作记录派生，不在本表手写。
+
+### 1.4.1 架构审计立项明细（A-01..A-23，2026-12-04）
+
+> **来源**：[初版审计](REVIEW_framework_audit_2026-12-04.md)（19 项）→ [独立复核](REVIEW_framework_audit_recheck_2026-12-04.md)（21 项）→ [终审](REVIEW_framework_audit_final_2026-12-04.md)（23 项）。
+> **命名空间**：`A-`（Architecture Review）独立于 `P-` 批次号与 `U-Pxxx-y` 批内事项；`A-2026-12-04` 为总条目。
+> **级别修订**：复核 A-04 P1→P2、A-06/A-13 P2→P3；终审修正 A-01「覆盖」措辞（分支被单测执行但无方向断言）、新增 A-22/A-23。终审后 **3 P1 / 10 P2 / 10 P3**。
+> **证据级别**：问题本身均为 **E3 静态读码**；A-22 已由 **E2 探针**实证（两 `BacktestConfig` 仅路径不同 → 指纹不等）；A-01/A-02/A-08/A-11/A-20/A-23 修复前须补 **E2** 复现。
+
+| ID | 优先级 | 事项 | 关联发现 | 前置/依赖 | 状态 |
+|---|---|---|---|---|---|
+| A-01 | **P1** | V3 成交语义修正 + 结果限制标记（选股按方向 / 整手与成本标记 / 掩码缺失拒绝运行） | P1-1 | — | pending |
+| A-02 | **P1** | 守护线程容错 + 存活监控 + readiness（relay/consumer/market） | P1-2 | — | pending |
+| A-03 | **P1** | 打包声明补全 + 安装态 CI（`import live/services/...`） | P1-3 | — | pending |
+| A-04 | P2 | 依赖分层修正 + 死依赖清理（复核降级：celery/sqlalchemy/pymysql/psycopg2 零导入） | P1-4 | 与 A-03 可合批 | pending |
+| A-05 | P2 | 服务配置贯通（bus/loop/settings；stream/group/channel/autoclaim） | P2-1 / P2-2 | A-02 | pending |
+| A-06 | P3 | `stream_pending` 计数上限修正（>10k 积压；复核降级：仅监控读数） | P2-2 | A-05 | pending |
+| A-07 | P2 | 只读快照权益估值（`equity = cash + Σ(qty×last)`） | P2-3 | — | pending |
+| A-08 | P2 | 订单广播 gap 语义（慢消费者不静默丢单） | P2-4 | — | pending |
+| A-09 | P2 | `broadcast-pause` 生效语义（无 publisher 时不得静默空操作） | P2-5 | — | pending |
+| A-10 | P2 | 默认密钥 fail-fast（17 位公开常量；非测试路径 `settings=None` 拒绝启动） | P2-6 | — | pending |
+| A-11 | P2 | 写者 `.lock` stale 恢复（崩溃残留可接管/告警） | P2-7 | — | pending |
+| A-12 | P2 | 心跳解析容错（非时间戳负载判 stale + 计数） | P2-8 | — | pending |
+| A-13 | P3 | 基准 + 多重检验 + 研究水印（复核降级：已披露能力边界） | P2-9 | U-P051b-8 / 基准数据链路 | pending |
+| A-14 | P3 | 死配置清理或接线（`enable_parallel/max_workers/cache_size_mb`） | P3-1 | — | pending |
+| A-15 | P3 | 指纹稳定化（callable 记模块+限定名+源码 hash；dirty 入指纹） | P3-2 | — | pending |
+| A-16 | P3 | 数据栈收敛（V2 已走 `PklDataProvider`，V3 绕开；补齐复权/停牌/ST/行业） | P3-3 | A-04 | pending |
+| A-17 | P3 | CI 门禁补齐（black / 覆盖率；golden/p059 已由全量 pytest 覆盖；统一 uv 安装） | P3-4 | A-03 | pending |
+| A-18 | P3 | 运行产物路径环境化（sqlite/events/orders/safety_state） | P3-5 | A-05 | pending |
+| A-19 | P3 | Redis 键前缀环境化（环境 + 部署 ID；含 `p054:ticket:`） | P3-6 | A-05 | pending |
+| A-20 | P2 | 快照持仓重建忽略 `corporate_action`（WS/API 只统计 `kind=="fill"`；复核新增） | P2-3 | A-07 | pending |
+| A-21 | P3 | manifest 环境缺 `scipy/sklearn/cvxpy` 版本（复核新增） | P3-2 | — | pending |
+| A-22 | P3 | 指纹含绝对路径（`data_dir/output_dir` 原样入 `_fingerprint`；终审新增，E2 探针已证两指纹不等） | P3-2 | A-15 / A-21 | pending |
+| A-23 | P2 | 卖出无持仓校验（gateway 仅 BUY reserve / 11 个 Guard 均不读 `current_positions` / `ledger._apply_lot` 允许负持仓；终审新增） | P2-3 | — | pending |
 
 ### 1.5 本批新增（2026-11-04 / 2026-11-05）
 
@@ -3677,4 +3711,17 @@ L2 两项 + L4 全部落地 → P-011 golden 全局基线 → P-011 统计规范
 - **门禁**：collect **1652 → 1690** / 全量 **1689 passed + 1 skipped**（`MPLBACKEND=Agg`，182.06s）/ `-k p060` **92** / `-k p060b` **38**（复跑 3 次一致）/ golden **22 零重录** / p059 **63** / mypy **167 files 0** / black **343 → 348** / lint-imports **3 kept** / `uv lock --check` exit 0 / 场景 **18 条 7 层**；covA 四包 **11633/12931 = 89.96%**（core 89.95 / live **91.91** / services **86.17** / strategies 93.54；`market_gateway` **100%**）。
 - **复审**：Step 6 IMPL **PASS-WITH-COMMENTS**（0 P1/P2 / 3 P3 已回写）；Step 8 一致性 **PASS-WITH-COMMENTS**（0 P1/P2 / 3 P3 已回写）。
 - **状态**：Step 1-10 验收 PASS；CHECKLIST **50/50 ✅**（[CHECKLIST_p060b](CHECKLIST_p060b_module_verification.md)）；commit `7aae4d2`；CI run **46814693177** 四 job 全绿（lock-check / test 3.11 / test 3.12 / arch-check），批次关闭。
+
+### 3.120 框架级架构与正确性审计（2026-12-04）
+
+- **触发**：用户「对当前框架进行专业的 review，指出问题、依据并给出改进意见」→ 要求完整落档立项（含 subagent 取证过程）。
+- **方法**：三维并行只读取证——① 回测内核（engine_v2 / engine_v3_vector / execution / tracker / futures_accounting / data / filter）；② 架构工程（pyproject / services / live / config / interfaces / cli）；③ 数据与复现（manifest / validation / data_provider / universe_data / factor_library / batch_backtest / scripts / tests / CI）。三个 Explore agent 均**只返回证据索引、未返回结论**；主审对每一条重新读码/检索复核（见 [REVIEW §5](REVIEW_framework_audit_2026-12-04.md)）。
+- **结论（初版）**：**4 P1 / 9 P2 / 6 P3**（共 19 项）。P1 为：① V3 向量引擎成交语义高估收益且与能力声明矛盾；② 服务层 relay/consumer/market 守护线程遇瞬时故障静默死亡、readiness 仍可能报健康；③ 打包声明只含根包与 core，安装后 live/services/strategies/filter/agents 不可导入（console script `cli:main` 同样不可用）；④ 依赖分层与 `services > live > strategies > core` 契约方向相反。
+- **独立复核（同日）**：[REVIEW_framework_audit_recheck_2026-12-04](REVIEW_framework_audit_recheck_2026-12-04.md)——逐条重读源码，结论 **PASS-WITH-COMMENTS**：维持 13 / 降级 3（A-04→P2、A-06/A-13→P3）/ 修正 3（A-10 默认密钥实为 17 位公开常量；A-16 实为两套栈，V2 已走 `PklDataProvider`；A-17 golden/p059 已由全量 pytest 覆盖，真缺口是 black/覆盖率）/ 新增 2（**A-20** WS/API 快照持仓忽略 `corporate_action`，P2；**A-21** manifest 环境缺 `scipy/sklearn/cvxpy`，P3）。修订后 **3 P1 / 9 P2 / 9 P3（21 项）**。
+- **强项**（同报告 §1）：偏差声明显式化（`validation.py` 三能力 false + 五 limitation）、`next_day_tradable_mode` 默认 `ignored` 且写 manifest、V2 两条买入路径共用 `estimate_buy_cash`、manifest 指纹不含时间戳/run_id、golden 22 + P-059 18 + lookahead + trace 四层证据、import-linter 三契约。
+- **落档**：[REVIEW_framework_audit_2026-12-04](REVIEW_framework_audit_2026-12-04.md)——含 subagent A/B/C 原始 7/8/8 条证据（逐条标注「成立 / 不构成缺陷 / 事实索引」）、主审 17 组复核动作、P1/P2/P3 详表、A-01..A-19 初版清单与三阶段路线；[独立复核](REVIEW_framework_audit_recheck_2026-12-04.md) 含 21 项修订表与新增漏项。
+- **立项**：§1.4 总条目 `A-2026-12-04` + §1.4.1 明细 **A-01..A-21**（3 P1 / 9 P2 / 9 P3）；A-01..A-03 为阻断项，A-04 与 A-03 可合批，A-05 依赖 A-02，A-16 依赖 A-04，A-17 依赖 A-03，A-20 依赖 A-07。
+- **边界**：本审计为 E3 静态读码 + 既有 E1 门禁读数；未做 E2 运行时探针，未覆盖性能/优化器数值精度/`agents/`/Web UI/真实 Redis·CTP。A-01/A-02/A-08/A-11/A-20 修复前须补 E2 复现。
+- **终审（同日）**：[REVIEW_framework_audit_final_2026-12-04](REVIEW_framework_audit_final_2026-12-04.md)——反证式二次取证（读码 + **E2 探针 1 条** + 独立 agent 证据索引交叉印证），结论 **PASS-WITH-COMMENTS**：确认复核 20 项、**修正 A-01「覆盖」措辞**（`abs` 分支被 `tests/test_engine_v3.py` / `tests/test_numba_jit_performance.py` 执行但无方向断言，golden 未覆盖 → 缺陷不被任何测试捕获、修复后无回归保护）、**0 项升级**、**新增 A-22**（指纹含绝对路径，P3，E2 已证）与 **A-23**（卖出无持仓校验：gateway 仅 BUY reserve、11 个 Guard 均不读 `GuardContext.current_positions`、`ledger._apply_lot` 允许负持仓，P2）。终审后 **3 P1 / 10 P2 / 10 P3（23 项）**。
+- **状态**：报告、独立复核、终审与立项已落档；代码整改未开工（23 项均 `pending`）。
 
