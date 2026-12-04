@@ -92,6 +92,8 @@ def test_v3_engine_with_universe_filter():
         high=data["high"],
         low=data["low"],
         factor_dict={"factor_momentum": data["factor"]},
+        buyable=pd.DataFrame(True, index=data["close"].index, columns=data["close"].columns),
+        sellable=pd.DataFrame(True, index=data["close"].index, columns=data["close"].columns),
     )
 
     # 基础引擎运行
@@ -146,6 +148,8 @@ def test_v3_engine_performance():
         high=data["high"],
         low=data["low"],
         factor_dict={"factor_momentum": data["factor"]},
+        buyable=pd.DataFrame(True, index=data["close"].index, columns=data["close"].columns),
+        sellable=pd.DataFrame(True, index=data["close"].index, columns=data["close"].columns),
     )
 
     config = {
@@ -184,6 +188,8 @@ def test_v3_engine_results_structure():
         high=data["high"],
         low=data["low"],
         factor_dict={"factor_momentum": data["factor"]},
+        buyable=pd.DataFrame(True, index=data["close"].index, columns=data["close"].columns),
+        sellable=pd.DataFrame(True, index=data["close"].index, columns=data["close"].columns),
     )
 
     config = {
@@ -240,6 +246,8 @@ def test_v3_engine_with_price_filter():
         high=data["high"],
         low=data["low"],
         factor_dict={"factor_momentum": data["factor"]},
+        buyable=pd.DataFrame(True, index=close_corrupt.index, columns=close_corrupt.columns),
+        sellable=pd.DataFrame(True, index=close_corrupt.index, columns=close_corrupt.columns),
     )
 
     config = {

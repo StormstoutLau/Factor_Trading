@@ -2,7 +2,9 @@
 
 规格 = [DESIGN_p015_external_benchmark.md](../../docs/DESIGN_p015_external_benchmark.md)
 §3 / §8 对 V3 内核语义的逐字翻译（E3 @`607f1c3`）。A-01a 起选股改为 long-only
-top_n（[DESIGN_a_01a](../../docs/DESIGN_a_01a_v3_screening_semantics.md) §4）。两侧引擎各自对规格断言；
+top_n（[DESIGN_a_01a](../../docs/DESIGN_a_01a_v3_screening_semantics.md) §4）。A-01b1 起
+`signal_lag=1`（[DESIGN_a_01b](../../docs/DESIGN_a_01b_v3_execution_semantics.md) §3.5），
+再平衡日 `i` 用 `factor[i-lag]` 决策、`close[i]` 成交。两侧引擎各自对规格断言；
 规格之间的差异写成恒等式（DESIGN D3，不互比两侧输出）。
 
 案例数据全部确定性构造（无随机数），保证可重放（E1）。
@@ -18,7 +20,7 @@ import numpy as np
 import pandas as pd
 
 INIT_CASH = 10_000_000.0
-SPEC_VERSION = "1.0"
+SPEC_VERSION = "1.1"
 RTOL = 1e-12
 MONEY_ATOL = 1e-6
 
@@ -35,6 +37,7 @@ class CaseSpec:
     fees_perturb: float = 0.0  # 仅 B5：vbt 侧在 cost_rate 之上追加
     reb_freq: int = 1
     top_n: int = 2
+    signal_lag: int = 1  # A-01b1：再平衡日 i 用 factor[i-lag]
 
 
 def get_case(case: str) -> CaseSpec:
@@ -142,7 +145,11 @@ def _simulate(close: np.ndarray, factor: np.ndarray, spec: CaseSpec, size_on: st
         qty[i] = qty[i - 1]
         cash[i] = cash[i - 1]
         if i % spec.reb_freq == 0:
-            mask = select_top(factor[i], spec.top_n)
+            src = i - spec.signal_lag
+            if src < 0:
+                pv[i] = cash[i] + float(np.sum(qty[i] * close[i]))
+                continue
+            mask = select_top(factor[src], spec.top_n)
             n_sel = int(mask.sum())
             if n_sel == 0:
                 pv[i] = cash[i] + float(np.sum(qty[i] * close[i]))
@@ -221,6 +228,7 @@ def write_meta(
         "fees_perturb": spec.fees_perturb,
         "reb_freq": spec.reb_freq,
         "top_n": spec.top_n,
+        "signal_lag": spec.signal_lag,
         "n_stocks": len(codes),
         "t": t,
         "codes": codes,
@@ -247,5 +255,6 @@ def load_meta(case_dir: Path) -> tuple[CaseSpec, dict]:
         fees_perturb=raw.get("fees_perturb", 0.0),
         reb_freq=raw["reb_freq"],
         top_n=raw["top_n"],
+        signal_lag=raw.get("signal_lag", 1),
     )
     return spec, raw

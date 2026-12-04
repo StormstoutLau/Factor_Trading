@@ -48,6 +48,8 @@ def _v3_engine(close: np.ndarray, *, risk_free_rate: float | None = None):
         high=frame,
         low=frame,
         factor_dict={"factor": frame * 0.0 + 1.0},
+        buyable=pd.DataFrame(True, index=frame.index, columns=frame.columns),
+        sellable=pd.DataFrame(True, index=frame.index, columns=frame.columns),
     )
     config = {
         "initial_capital": 1_000_000.0,

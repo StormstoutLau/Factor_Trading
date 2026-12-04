@@ -40,6 +40,8 @@ def export(case: str, out_dir: Path) -> None:
         high=close_df,
         low=close_df,
         factor_dict={"factor": factor_df},
+        buyable=pd.DataFrame(True, index=close_df.index, columns=codes),
+        sellable=pd.DataFrame(True, index=close_df.index, columns=codes),
     )
     engine = VectorBacktestEngine(
         {
@@ -47,6 +49,7 @@ def export(case: str, out_dir: Path) -> None:
             "top_n": spec.top_n,
             "rebalance_freq": spec.reb_freq,
             "cost_rate": spec.cost_rate,
+            "signal_lag": spec.signal_lag,
         }
     )
     engine.setup(loader)

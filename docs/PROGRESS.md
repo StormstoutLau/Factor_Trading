@@ -3803,3 +3803,51 @@ L2 两项 + L4 全部落地 → P-011 golden 全局基线 → P-011 统计规范
 - **台账收口**：§1.4.1 A-01 → **partial**（A-01a done、A-01b pending）；CHANGELOG Added 条目补门禁读数。
 - **状态**：**A-01a 批次关闭**——commit `0e3ea6e` 已推送（master，2026-12-04）；CI run 47321054216 **四 job 全绿**（test 3.11 5m48s / test 3.12 6m11s / arch-check 50s / lock-check 9s），§14.5 唯一条件满足，X8 收口 → **88/88 验收通过**。
 
+### 3.128 A-01b V3 执行语义 Step 1 调研（2026-12-04）
+
+- **触发**：用户「执行 A-01b step1 调研」。
+- **范围**：A-01a 明确切出的四项——① 决策滞后/信号与执行时点；② 掩码缺失拒绝运行；③ 现金守卫；④ 整手与成本模型。
+- **交付**：[RESEARCH_a_01b_v3_execution_semantics](RESEARCH_a_01b_v3_execution_semantics.md)——代码事实 C-A01b-1..29（@`16e3d1a`）、外部来源 S1-S9（S1 arXiv:2605.23959v1；S3 SSE Trading Mechanism；S5 gov.cn 印花税；S7 新华社过户费；S4/S6 SAC；S8 vectorbt.pro；S9 SSE 2026 规则未逐页读取）、K1-K7、G-A01b-1..10、M-A..M-E、U-A01b-1..10、O-A01b-1..7。
+- **推荐**：M-B + M-D（拆 A-01b1 时点+掩码、A-01b2 现金+整手+成本）；掩码默认 `reject`（带 `allow_missing_masks` 逃生口）；`signal_lag` 默认值、`cash_guard`/`round_lot`/`cost_model` 是否翻默认留 Step 3 裁决；`limitations` 升 schema `1.1`。
+- **证据边界**：E3 静态读码 + T1/T2 文献与官方页面；**E2 未执行**（本 session 未跑 pytest/仓内脚本）；Step 9 必须补 F5 红→绿。门禁基线沿用 A-01a 关闭读数（collect 1699 / 1698+1 skipped / golden 22 / mypy 167·0 / black 349 / lint 3 kept / uv exit 0）。
+- **状态**：**Step 1-2 完成**（Step 2 异构复审 PASS-WITH-COMMENTS——0 P1 / 2 P2 / 5 P3 已回写，见 [RESEARCH_a_01b §13](RESEARCH_a_01b_v3_execution_semantics.md)）；未写代码、未改 fixture、未提交。
+
+### 3.129 A-01b1 V3 信号时点与掩码 DESIGN（2026-12-04）
+
+- **触发**：用户「执行step3」。
+- **范围裁决**：A-01b 拆 **A-01b1**（时点 + 掩码，本设计）与 **A-01b2**（现金守卫 + 整手 + 成本成分，后续子批）；理由见 DESIGN §2 D1/§7 M10。
+- **交付**：[DESIGN_a_01b_v3_execution_semantics](DESIGN_a_01b_v3_execution_semantics.md)——D1-D12（`signal_lag=1` 默认、`mask_policy="reject"` 默认、schema 1.1、P-015 spec 1.1）、I1-I12、M1-M12、T-A01b-01..12、ADR-0010 三问、U-A01b-4..12。
+- **预期门禁**：golden G4/G5 零重录；cross-engine 零变化；P-015 B4 翻转日后移一天（spec 1.1 同步，G1 parity 成立）；`test_a01a` T04/T05 升 1.1；20 处调用补全 True 掩码。
+- **状态**：**Step 3-4 完成**（Step 4 独立复审 PASS-WITH-COMMENTS——0 P1 / 1 P2 / 4 P3 已回写，见 [DESIGN_a_01b §16](DESIGN_a_01b_v3_execution_semantics.md)，**可进 Step 5**）；未写代码、未改 fixture、未提交。
+
+### 3.130 A-01b1 V3 信号时点与掩码 IMPL（2026-12-04）
+
+- **触发**：用户「执行step5」。
+- **交付**：[IMPL_a_01b_v3_execution_semantics](IMPL_a_01b_v3_execution_semantics.md)——C1-C8 变更清单、§5 每接口签名+回退点、§6 低效排除表、§11 S0-S6 先红后绿、D-IMPL-1..10、T-A01b-01..12 映射、§10.2 预期门禁（collect 1711 / 全量 1710+1 / `-k a01b` 12 / golden 22 零重录）。
+- **范围**：C1 engine（`signal_lag=1` + `mask_policy="reject"` + schema 1.1）；C2 `_spec` 1.1；C3 `export_case` 掩码+lag；C4 12 例新测试；C5 A-01a 测试升 1.1；C6 20 处调用补 True 掩码；C7 文档；C8 不修改（kernel/ref/V2/config/data_v3/factory/cli/golden JSON/verify_p015）。
+- **状态**：**Step 5-6 完成**（Step 6 独立复审 PASS-WITH-COMMENTS——1 P1 / 2 P2 / 4 P3 已回写，见 [IMPL_a_01b §16](IMPL_a_01b_v3_execution_semantics.md)，**可进 Step 7**）；未写代码、未改 fixture、未提交。
+
+### 3.131 A-01b1 V3 信号时点与掩码 CHECKLIST（2026-12-04）
+
+- **触发**：用户「执行step7」。
+- **交付**：[CHECKLIST_a_01b_v3_execution_semantics](CHECKLIST_a_01b_v3_execution_semantics.md)——**100 项**（A8 / B7 / C12 / D12 / X10 / F7 / G6 / H12 / I7 / J10 / K4 / L5）；每项 DoR/DoD + 证据出口；Step 8/9/10 预留区（§13-§15）。
+- **关键验收**：默认 `signal_lag=1` / `mask_policy="reject"`；schema 1.1 恰 12 键；T-A01b-01..12；golden 22 零重录；cross-engine 零变化；P-015 B4 翻转日 i=4；`test_a01a` T03/T04/T05 升 1.1；collect 1711 / 全量 1710+1（待实测）。
+- **状态**：**Step 7-8 完成**（Step 8 一致性复审 PASS-WITH-COMMENTS——0 P1 / 0 P2 / 4 P3 已回写，见 [CHECKLIST_a_01b §15](CHECKLIST_a_01b_v3_execution_semantics.md)，**可进 Step 9**）；未写代码、未改 fixture、未提交。
+
+### 3.132 A-01b1 V3 信号时点与掩码 Step 9 TDD（2026-12-04）
+
+- **触发**：用户「执行step9」。
+- **实现**：C1 `core/engine_v3_vector.py`——`signal_lag` 默认 1（`np.integer` 归一为 `int`，拒 bool/负数）、`mask_policy` 默认 `"reject"`、`_rebalance_vectorized` 改 `signal_idx=date_idx-lag`（`<0` 早退）与缺失掩码拒绝/逃生、`_generate_results` limitations 升 **1.1**（12 键，`signal_timing` 随 lag 派生）；C2 `scripts/external_benchmark/_spec.py`——`SPEC_VERSION="1.1"`、`CaseSpec.signal_lag=1`、`_simulate` 用 `factor[i-lag]`、`meta.json` 读写 `signal_lag`；C3 `export_case.py` 补 True 掩码 + 透传 `signal_lag`；C4 新增 `tests/test_a01b_v3_execution_semantics.py` 12 例；C5 `test_a01a` T03/T04/T05 升 1.1；C6 9 个文件 20 处调用点补 True 掩码（`_golden_cases` / `cross_engine` / `engine_v3` / `v3_engine_integration` / `metrics_single_source` / `p2_v3_alignment` / `numba_jit` / `benchmark.py`；`test_data_v3_compatibility` 纯 loader 零改动）；C7 文档同批回写。
+- **先红后绿**：`git stash push -- core/engine_v3_vector.py` 取证 S1 **10 failed, 2 passed**（T05/T08 守卫例先行通过）→ 恢复后 **11 passed + T12 failed**（T12 暴露 `_simulate` 仍用 `factor[i]`）→ 修 `_spec` 后 **12 passed**。
+- **门禁实测（E1）**：collect **1711** / 全量 **1710 passed + 1 skipped**（174.46s）/ `-k a01b` **13**（12 新例 + p060a 子串命中 1）/ `-k a01a` **11**（9 + p060a 1 + 新 T08 名称 1）/ golden **22 零重录** / `-k p059` **63** / mypy **167 files 0** / black **350 unchanged**（首检 4 个需格式化，格式化后复审）/ lint-imports **3 kept, 0 broken** / `uv lock --check` exit 0 / `verify_p015` **28 断言 0 失败 + 1 豁免**（B1-B5 重录后读数与升级前一致）/ `NUMBA_DISABLE_JIT=1` reference-diff **30 passed**。
+- **文档**：`CHANGELOG.md`（新增 Changed 段）、`docs/BACKTEST_CALIBER_MAPPING.md`（信号/成交时点、掩码、A-01b1 变更注、差异表）、`docs/APPENDIX_p015_external_calibration.md`（规格 1.1 重录注）、`docs/PROGRESS.md` 本节、`CHECKLIST_a_01b` §13/§13.1 红→绿与门禁实测、engine 类 Example。
+- **状态**：**Step 9 完成**——**可进 Step 10 验收**；工作区含实现+测试+文档改动，未提交。
+
+### 3.133 A-01b1 V3 信号时点与掩码 Step 10 验收（2026-12-04）
+
+- **触发**：用户「执行step10」。
+- **验收**：[CHECKLIST_a_01b §14](CHECKLIST_a_01b_v3_execution_semantics.md)——**有条件通过 98 / 0 / 2**（RULE-2 逐项核对，100 项全绑定取证矩阵）。
+- **取证要点**：B1-B6 签名 `inspect.signature` 实测；C9 以 `git diff -U0` hunk 行号证明 `_rebalance_kernel`（新行 104-212）/`_metrics_kernel`（213-251）零 hunk；H12 C8 九路径 `git diff --stat` 空输出；X10 E2 实测旧 1.0 meta → `ValueError`、B1 meta 1.1 可载入；J2 E2 `np.int64` 接受 + `json.dumps` 成功；F6/J10 引擎 `:517-518` 空早退 `{}`；X8 全仓 grep 严格键集仅 a01a（已升 1.1）+ a01b；G6 活文档无「信号与执行同一 bar」残留。
+- **条件项（2）**：X9 / L4 同源——代码面证据（`pyproject.toml` 零 diff）已闭环，仅剩**提交后 CI 四 job 全绿**待实测（与 A-01a X8 同构）。
+- **状态**：**Step 10 完成**——A-01b1 批次验收有条件通过，可提交；CI 回绿后回填 §14.5 关闭。
+

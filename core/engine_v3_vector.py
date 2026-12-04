@@ -41,6 +41,13 @@
     - n_stocks <= top_n：选全部正信号（与旧版一致）。
     - buyable 掩码在选股后应用；过滤后不补位。
     - 结果 limitations 块携带同日收盘 / 单一费率 / 无整手 / 无现金守卫 / 掩码状态。
+
+时点与掩码 (A-01b1):
+    - signal_lag 默认 1：再平衡日 i 用 signal[i-1] 决策、close[i] 成交；i-lag<0 不调仓。
+    - signal_lag=0 复现 A-01a 的同 bar 行为。
+    - mask_policy 默认 "reject"：buyable/sellable 任一缺失即 ValueError。
+    - mask_policy="allow_missing"：全 True + 一次性 warning（旧行为逃生口）。
+    - limitations schema 1.1 携带 signal_lag / signal_timing / masks_applied.policy。
 """
 
 from __future__ import annotations
@@ -76,12 +83,13 @@ from core.metrics import METRICS_METHOD
 
 logger = logging.getLogger(__name__)
 
-# A-01a 结果限制块：模块级常量（单一真相源）
-V3_LIMITATION_SCHEMA_VERSION: str = "1.0"
+# A-01a/A-01b1 结果限制块：模块级常量（单一真相源）
+V3_LIMITATION_SCHEMA_VERSION: str = "1.1"
 V3_SELECTION_RULE: str = "long_only_signal_desc_top_n"
 V3_TIE_BREAK: str = "signal_desc_index_asc"
 V3_EXECUTION_TIMING: str = "same_close"
 V3_SIGNAL_TIMING: str = "same_close"
+V3_SIGNAL_TIMING_LAGGED: str = "lagged_close"
 V3_COST_MODEL: str = "flat_rate"
 V3_LOT_ROUNDING: bool = False
 V3_CASH_GUARD: bool = False
@@ -250,10 +258,16 @@ class VectorBacktestEngine:
         - 向量化收益计算
 
     Example:
-        dl = DataLoaderV3.from_pandas_dataframes(close=close_df, open=open_df)
+        dl = DataLoaderV3.from_pandas_dataframes(
+            close=close_df, open=open_df,
+            buyable=buyable_df, sellable=sellable_df,  # 默认 mask_policy="reject" 要求掩码
+        )
         engine = VectorBacktestEngine(config)
         engine.setup(dl)
         results = engine.run()
+
+        # 旧行为逃生口（无掩码、全 True、一次性 warning）
+        engine = VectorBacktestEngine({**config, "mask_policy": "allow_missing"})
     """
 
     # 引擎定位 (P2.1)
@@ -290,6 +304,24 @@ class VectorBacktestEngine:
                 + ", ".join(unsupported)
                 + "（请使用 V2 引擎或关闭这些配置）"
             )
+
+        # A-01b1：时点与掩码配置（默认安全值）
+        signal_lag = self.cfg.get("signal_lag", 1)
+        if (
+            isinstance(signal_lag, bool)
+            or not isinstance(signal_lag, (int, np.integer))
+            or int(signal_lag) < 0
+        ):
+            raise ValueError(f"signal_lag 必须为非负整数，当前为 {signal_lag!r}")
+        self._signal_lag = int(signal_lag)
+
+        mask_policy = self.cfg.get("mask_policy", "reject")
+        if mask_policy not in {"reject", "allow_missing"}:
+            raise ValueError(
+                "mask_policy 必须为 'reject' 或 'allow_missing'，" f"当前为 {mask_policy!r}"
+            )
+        self._mask_policy = mask_policy
+        self._mask_warning_emitted = False
 
         self.dl: Optional[DataLoaderV3] = None
 
@@ -422,18 +454,41 @@ class VectorBacktestEngine:
 
         n_stocks = dl.n_stocks
 
-        # 获取当日信号
-        signal = signal_matrix[date_idx].astype(np.float64)
+        # A-01b1：lag 后的信号；不足 lag 则不调仓（run 已复制前日持仓/现金）
+        signal_idx = date_idx - self._signal_lag
+        if signal_idx < 0:
+            return
+        signal = signal_matrix[signal_idx].astype(np.float64)
 
-        # 获取可交易掩码 (默认全 True)
-        if "buyable" in dl.mask_data:
-            buyable_mask = dl.mask_data["buyable"][date_idx]
-        else:
-            buyable_mask = np.ones(n_stocks, dtype=bool)
-        if "sellable" in dl.mask_data:
-            sellable_mask = dl.mask_data["sellable"][date_idx]
-        else:
-            sellable_mask = np.ones(n_stocks, dtype=bool)
+        # A-01b1：掩码缺失默认拒绝；allow_missing 为逃生口
+        mask_data = dl.mask_data
+        missing_masks = [k for k in ("buyable", "sellable") if k not in mask_data]
+        if missing_masks:
+            if self._mask_policy == "reject":
+                raise ValueError(
+                    "V3 缺少可交易掩码: "
+                    + ", ".join(missing_masks)
+                    + "；请传入 buyable/sellable，或显式设置 "
+                    "mask_policy='allow_missing'"
+                )
+            if not self._mask_warning_emitted:
+                logger.warning(
+                    "V3 mask_policy='allow_missing'：缺少 %s，按全 True 运行；"
+                    "结果的可交易性受限",
+                    ", ".join(missing_masks),
+                )
+                self._mask_warning_emitted = True
+
+        buyable_mask = (
+            mask_data["buyable"][date_idx]
+            if "buyable" in mask_data
+            else np.ones(n_stocks, dtype=bool)
+        )
+        sellable_mask = (
+            mask_data["sellable"][date_idx]
+            if "sellable" in mask_data
+            else np.ones(n_stocks, dtype=bool)
+        )
 
         # 获取价格
         prices = dl.price_data["close"][date_idx].astype(np.float64)
@@ -480,13 +535,17 @@ class VectorBacktestEngine:
             "selection_rule": V3_SELECTION_RULE,
             "tie_break": V3_TIE_BREAK,
             "execution_timing": V3_EXECUTION_TIMING,
-            "signal_timing": V3_SIGNAL_TIMING,
+            "signal_timing": (
+                V3_SIGNAL_TIMING if self._signal_lag == 0 else V3_SIGNAL_TIMING_LAGGED
+            ),
+            "signal_lag": self._signal_lag,
             "cost_model": V3_COST_MODEL,
             "lot_rounding": V3_LOT_ROUNDING,
             "cash_guard": V3_CASH_GUARD,
             "masks_applied": {
                 "buyable": "buyable" in dl.mask_data,
                 "sellable": "sellable" in dl.mask_data,
+                "policy": self._mask_policy,
             },
         }
 

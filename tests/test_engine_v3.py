@@ -47,6 +47,8 @@ class TestVectorBacktestEngine(unittest.TestCase):
             open=self.open_df,
             high=self.high_df,
             low=self.low_df,
+            buyable=pd.DataFrame(True, index=self.close_df.index, columns=self.close_df.columns),
+            sellable=pd.DataFrame(True, index=self.close_df.index, columns=self.close_df.columns),
         )
 
         # 配置
@@ -182,7 +184,11 @@ class TestVectorBacktestLargeScale(unittest.TestCase):
         close = 100 * np.exp(np.cumsum(returns, axis=0))
         close_df = pd.DataFrame(close, index=dates, columns=stocks)
 
-        dl = DataLoaderV3.from_pandas_dataframes(close=close_df)
+        dl = DataLoaderV3.from_pandas_dataframes(
+            close=close_df,
+            buyable=pd.DataFrame(True, index=close_df.index, columns=close_df.columns),
+            sellable=pd.DataFrame(True, index=close_df.index, columns=close_df.columns),
+        )
 
         config = {
             "initial_capital": 10000000.0,

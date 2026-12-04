@@ -24,6 +24,7 @@ LIMITATION_KEYS = {
     "tie_break",
     "execution_timing",
     "signal_timing",
+    "signal_lag",
     "cost_model",
     "lot_rounding",
     "cash_guard",
@@ -83,7 +84,7 @@ def _ref_positions(signal: np.ndarray, top_n: int) -> np.ndarray:
     return new_positions
 
 
-def _run_engine(factor_rows, top_n, buyable=None, sellable=None):
+def _run_engine(factor_rows, top_n, buyable=None, sellable=None, mask_policy=None):
     factor = np.asarray(factor_rows, dtype=np.float64)
     n_dates, n_stocks = factor.shape
     codes = [f"S{i}" for i in range(n_stocks)]
@@ -96,14 +97,15 @@ def _run_engine(factor_rows, top_n, buyable=None, sellable=None):
         buyable=buyable,
         sellable=sellable,
     )
-    engine = VectorBacktestEngine(
-        {
-            "initial_capital": 10_000.0,
-            "rebalance_freq": 1,
-            "top_n": top_n,
-            "cost_rate": 0.0,
-        }
-    )
+    cfg = {
+        "initial_capital": 10_000.0,
+        "rebalance_freq": 1,
+        "top_n": top_n,
+        "cost_rate": 0.0,
+    }
+    if mask_policy is not None:
+        cfg["mask_policy"] = mask_policy
+    engine = VectorBacktestEngine(cfg)
     engine.setup(dl)
     results = engine.run()
     return engine, results
@@ -128,7 +130,7 @@ def test_t02_tie_exact_top_n_kernel():
 
 def test_t03_engine_direction_and_tie():
     row = [2.0, -3.0, 1.0, 0.5]
-    engine, _ = _run_engine([row, row, row], top_n=2)
+    engine, _ = _run_engine([row, row, row], top_n=2, mask_policy="allow_missing")
     positions = engine.get_positions()
     assert positions is not None
     for day in range(1, 3):
@@ -141,21 +143,26 @@ def test_t03_engine_direction_and_tie():
 
 def test_t04_limitations_schema_no_masks():
     row = [2.0, -3.0, 1.0, 0.5]
-    engine, results = _run_engine([row, row, row], top_n=2)
+    engine, results = _run_engine([row, row, row], top_n=2, mask_policy="allow_missing")
     limitations = results["limitations"]
     assert set(limitations) == LIMITATION_KEYS
-    assert limitations["schema_version"] == "1.0"
+    assert limitations["schema_version"] == "1.1"
     assert limitations["purpose"] == engine.purpose
     assert limitations["unsupported_features"] == engine.unsupported_features
     assert limitations["unsupported_features"] is not engine.unsupported_features
     assert limitations["selection_rule"] == "long_only_signal_desc_top_n"
     assert limitations["tie_break"] == "signal_desc_index_asc"
     assert limitations["execution_timing"] == "same_close"
-    assert limitations["signal_timing"] == "same_close"
+    assert limitations["signal_timing"] == "lagged_close"
+    assert limitations["signal_lag"] == 1
     assert limitations["cost_model"] == "flat_rate"
     assert limitations["lot_rounding"] is False
     assert limitations["cash_guard"] is False
-    assert limitations["masks_applied"] == {"buyable": False, "sellable": False}
+    assert limitations["masks_applied"] == {
+        "buyable": False,
+        "sellable": False,
+        "policy": "allow_missing",
+    }
     assert set(results["metrics_method"]) == METRICS_METHOD_KEYS
 
 
@@ -167,10 +174,11 @@ def test_t05_masks_applied_partial_and_no_backfill():
     buyable = pd.DataFrame(np.ones((n_dates, n_stocks), dtype=bool), index=dates, columns=codes)
     buyable.loc[:, "S0"] = False
 
-    engine, results = _run_engine(factor, top_n=2, buyable=buyable)
+    engine, results = _run_engine(factor, top_n=2, buyable=buyable, mask_policy="allow_missing")
     assert results["limitations"]["masks_applied"] == {
         "buyable": True,
         "sellable": False,
+        "policy": "allow_missing",
     }
     positions = engine.get_positions()
     assert positions is not None
@@ -181,10 +189,13 @@ def test_t05_masks_applied_partial_and_no_backfill():
         assert positions[day, 3] == 0.0
 
     sellable = pd.DataFrame(np.ones((n_dates, n_stocks), dtype=bool), index=dates, columns=codes)
-    _, results_both = _run_engine(factor, top_n=2, buyable=buyable, sellable=sellable)
+    _, results_both = _run_engine(
+        factor, top_n=2, buyable=buyable, sellable=sellable, mask_policy="allow_missing"
+    )
     assert results_both["limitations"]["masks_applied"] == {
         "buyable": True,
         "sellable": True,
+        "policy": "allow_missing",
     }
 
 

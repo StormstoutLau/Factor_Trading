@@ -163,6 +163,8 @@ def _run_v3(
         high=pd.DataFrame(np.maximum(close, open_), **shape),
         low=pd.DataFrame(np.minimum(close, open_), **shape),
         factor_dict={"factor": pd.DataFrame(factor, **shape)},
+        buyable=pd.DataFrame(True, **shape),
+        sellable=pd.DataFrame(True, **shape),
     )
     engine = VectorBacktestEngine(
         {

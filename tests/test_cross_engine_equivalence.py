@@ -81,6 +81,8 @@ def _build_v3() -> tuple[VectorBacktestEngine, dict]:
         high=close,
         low=close,
         factor_dict={"factor": pd.DataFrame(FACTORS, **shape)},
+        buyable=pd.DataFrame(True, **shape),
+        sellable=pd.DataFrame(True, **shape),
     )
     engine = VectorBacktestEngine(
         {

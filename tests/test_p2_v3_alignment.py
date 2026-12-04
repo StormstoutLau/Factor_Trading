@@ -106,6 +106,8 @@ class TestV3EngineBasicFunctionality(unittest.TestCase):
         self.data_loader = DataLoaderV3.from_pandas_dataframes(
             close=close,
             factor_dict={"factor": factor},
+            buyable=pd.DataFrame(True, index=close.index, columns=close.columns),
+            sellable=pd.DataFrame(True, index=close.index, columns=close.columns),
         )
         self.engine = VectorBacktestEngine(
             config={"initial_capital": 1_000_000.0, "top_n": 20, "rebalance_freq": 20}

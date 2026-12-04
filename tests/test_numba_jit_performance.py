@@ -249,6 +249,8 @@ def test_v3_engine_jit_integration():
         high=high_df,
         low=low_df,
         factor_dict={"factor_momentum": factor_df},
+        buyable=pd.DataFrame(True, index=close_df.index, columns=close_df.columns),
+        sellable=pd.DataFrame(True, index=close_df.index, columns=close_df.columns),
     )
 
     config = {
@@ -316,6 +318,8 @@ def test_v3_engine_jit_large_scale():
         high=high_df,
         low=low_df,
         factor_dict={"factor_momentum": factor_df},
+        buyable=pd.DataFrame(True, index=close_df.index, columns=close_df.columns),
+        sellable=pd.DataFrame(True, index=close_df.index, columns=close_df.columns),
     )
 
     config = {

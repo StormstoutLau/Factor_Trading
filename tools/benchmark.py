@@ -71,6 +71,8 @@ def benchmark_engine_v3(data: dict[str, pd.DataFrame], config: dict) -> dict[str
         open=data["open"],
         high=data["high"],
         low=data["low"],
+        buyable=pd.DataFrame(True, index=data["close"].index, columns=data["close"].columns),
+        sellable=pd.DataFrame(True, index=data["close"].index, columns=data["close"].columns),
     )
 
     # 创建引擎
