@@ -2,7 +2,7 @@
 
 > **批次**：A-01a（A-01 子项；P1，条件性）
 > **日期**：2026-12-04
-> **状态**：Step 5 IMPLEMENTATION 落盘；**Step 6 独立复审 PASS-WITH-COMMENTS（2026-12-04，独立 agent）**——0 P1 / 2 P2（已回写）/ 3 P3（已裁决/登记），见 §16；**Step 7 CHECKLIST 已落盘**（[CHECKLIST_a_01a](CHECKLIST_a_01a_v3_screening_semantics.md)）；**Step 8 一致性 PASS-WITH-COMMENTS**（主审自查 RULE-4，0 P1/0 P2/3 P3，见 [CHECKLIST_a_01a §15](CHECKLIST_a_01a_v3_screening_semantics.md)）；**Step 9 TDD 已完成**（S0-S6 红→绿，门禁全绿，见 CHECKLIST §13.1）；**Step 10 验收有条件通过**（87/88，X8 CI 待提交，见 [CHECKLIST_a_01a §14](CHECKLIST_a_01a_v3_screening_semantics.md)）
+> **状态**：Step 5 IMPLEMENTATION 落盘；**Step 6 独立复审 PASS-WITH-COMMENTS（2026-12-04，独立 agent）**——0 P1 / 2 P2（已回写）/ 3 P3（已裁决/登记），见 §16；**Step 7 CHECKLIST 已落盘**（[CHECKLIST_a_01a](CHECKLIST_a_01a_v3_screening_semantics.md)）；**Step 8 一致性 PASS-WITH-COMMENTS**（主审自查 RULE-4，0 P1/0 P2/3 P3，见 [CHECKLIST_a_01a §15](CHECKLIST_a_01a_v3_screening_semantics.md)）；**Step 9 TDD 已完成**（S0-S6 红→绿，门禁全绿，见 CHECKLIST §13.1）；**Step 10 验收通过**（88/88，CI run 47321054216 四 job 全绿，见 [CHECKLIST_a_01a §14](CHECKLIST_a_01a_v3_screening_semantics.md)）
 > **依据**：[DESIGN_a_01a](DESIGN_a_01a_v3_screening_semantics.md)（D1-D9 / M1-M11 / I1-I12 / T-A01a-01..09 / §16 B1-B6）
 > **上游**：[RESEARCH_a_01a](RESEARCH_a_01a_v3_screening_semantics.md)；[REVIEW_framework_audit_final §3.1](REVIEW_framework_audit_final_2026-12-04.md)
 > **基线**：代码 `916825a`；文档 `8868aa9`；本文行号均为基线，Step 9 落码后回填实际行号

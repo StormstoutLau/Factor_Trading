@@ -4,7 +4,7 @@
 > **档位**：**T1**（Layer-1：`core/engine_v3_vector.py` 运行时行为 + 结果契约；含测试与文档）
 > **决策类型**：**Type-2（可逆）**——代码回退点见 §16，无持久化/真值源迁移；不启动决策矩阵
 > **日期**：2026-12-04
-> **状态**：Step 3 DESIGN 落盘；**Step 4 独立复审 PASS-WITH-COMMENTS（2026-12-04，独立 agent）**——0 P1 / 1 P2（已回写）/ 2 P3（已回写），见 §20；**Step 5 IMPL + Step 6 复审 PASS-WITH-COMMENTS**（[IMPL_a_01a](IMPL_a_01a_v3_screening_semantics.md) §16）；**Step 7 CHECKLIST 已落盘**（[CHECKLIST_a_01a](CHECKLIST_a_01a_v3_screening_semantics.md)）；**Step 8 一致性 PASS-WITH-COMMENTS**（主审自查 RULE-4，0 P1/0 P2/3 P3，见 [CHECKLIST_a_01a §15](CHECKLIST_a_01a_v3_screening_semantics.md)）；**Step 9 TDD 已完成**（S0-S6 红→绿，门禁全绿）；**Step 10 验收有条件通过**（87/88，X8 CI 待提交，见 [CHECKLIST_a_01a §14](CHECKLIST_a_01a_v3_screening_semantics.md)）
+> **状态**：Step 3 DESIGN 落盘；**Step 4 独立复审 PASS-WITH-COMMENTS（2026-12-04，独立 agent）**——0 P1 / 1 P2（已回写）/ 2 P3（已回写），见 §20；**Step 5 IMPL + Step 6 复审 PASS-WITH-COMMENTS**（[IMPL_a_01a](IMPL_a_01a_v3_screening_semantics.md) §16）；**Step 7 CHECKLIST 已落盘**（[CHECKLIST_a_01a](CHECKLIST_a_01a_v3_screening_semantics.md)）；**Step 8 一致性 PASS-WITH-COMMENTS**（主审自查 RULE-4，0 P1/0 P2/3 P3，见 [CHECKLIST_a_01a §15](CHECKLIST_a_01a_v3_screening_semantics.md)）；**Step 9 TDD 已完成**（S0-S6 红→绿，门禁全绿）；**Step 10 验收通过**（88/88，CI run 47321054216 四 job 全绿，见 [CHECKLIST_a_01a §14](CHECKLIST_a_01a_v3_screening_semantics.md)）
 > **依据**：[RESEARCH_a_01a](RESEARCH_a_01a_v3_screening_semantics.md)（C1-C20 / S1-S5 / K1-K6 / G-A01a-1..9 / U-A01a-1..8 / H-A01a-1..4）
 > **上游**：[REVIEW_framework_audit_final §3.1](REVIEW_framework_audit_final_2026-12-04.md)；[PROGRESS §1.4.1 A-01](PROGRESS.md)
 > **基线**：代码事实 `916825a`；文档 `8868aa9`；本文行号均指基线，Step 9 落码后回填实际行号

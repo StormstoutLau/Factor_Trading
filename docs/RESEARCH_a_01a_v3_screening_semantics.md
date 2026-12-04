@@ -2,7 +2,7 @@
 
 > **批次**：A-01a（A-01 子项；P1，条件性）
 > **日期**：2026-12-04
-> **状态**：Step 1 调研完成；**Step 2 异构复审 PASS-WITH-COMMENTS**（§13）；**Step 3 DESIGN + Step 4 复审 PASS-WITH-COMMENTS**（[DESIGN_a_01a](DESIGN_a_01a_v3_screening_semantics.md) §20）；**Step 5 IMPL + Step 6 复审 PASS-WITH-COMMENTS**（[IMPL_a_01a](IMPL_a_01a_v3_screening_semantics.md) §16）；**Step 7 CHECKLIST 已落盘**（[CHECKLIST_a_01a](CHECKLIST_a_01a_v3_screening_semantics.md)）；**Step 8 一致性 PASS-WITH-COMMENTS**（主审自查 RULE-4，0 P1/0 P2/3 P3，见 [CHECKLIST_a_01a §15](CHECKLIST_a_01a_v3_screening_semantics.md)）；**Step 9 TDD 已完成**（先红后绿，门禁全绿）；**Step 10 验收有条件通过**（87/88，X8 CI 待提交，见 [CHECKLIST_a_01a §14](CHECKLIST_a_01a_v3_screening_semantics.md)）
+> **状态**：Step 1 调研完成；**Step 2 异构复审 PASS-WITH-COMMENTS**（§13）；**Step 3 DESIGN + Step 4 复审 PASS-WITH-COMMENTS**（[DESIGN_a_01a](DESIGN_a_01a_v3_screening_semantics.md) §20）；**Step 5 IMPL + Step 6 复审 PASS-WITH-COMMENTS**（[IMPL_a_01a](IMPL_a_01a_v3_screening_semantics.md) §16）；**Step 7 CHECKLIST 已落盘**（[CHECKLIST_a_01a](CHECKLIST_a_01a_v3_screening_semantics.md)）；**Step 8 一致性 PASS-WITH-COMMENTS**（主审自查 RULE-4，0 P1/0 P2/3 P3，见 [CHECKLIST_a_01a §15](CHECKLIST_a_01a_v3_screening_semantics.md)）；**Step 9 TDD 已完成**（先红后绿，门禁全绿）；**Step 10 验收通过**（88/88，CI run 47321054216 四 job 全绿，见 [CHECKLIST_a_01a §14](CHECKLIST_a_01a_v3_screening_semantics.md)）
 > **触发**：用户「启动 A-01a 遵守 spec workflow 规范 先执行 step1 调研」
 > **上游**：[REVIEW_framework_audit_final §3.1](REVIEW_framework_audit_final_2026-12-04.md)；[PROGRESS §1.4.1 A-01](PROGRESS.md)；[BACKTEST_CALIBER_MAPPING §2.1](BACKTEST_CALIBER_MAPPING.md)
 > **基线**：代码事实绑定审计基线 `916825a`；文档基线 `8868aa9`（仅新增三份评审文档与 PROGRESS 立项，未改代码）。本 session 工作区未受信任，**未执行仓内脚本**；E2 复现留到 Step 9 红测试。
