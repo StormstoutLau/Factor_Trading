@@ -3849,5 +3849,6 @@ L2 两项 + L4 全部落地 → P-011 golden 全局基线 → P-011 统计规范
 - **验收**：[CHECKLIST_a_01b §14](CHECKLIST_a_01b_v3_execution_semantics.md)——**有条件通过 98 / 0 / 2**（RULE-2 逐项核对，100 项全绑定取证矩阵）。
 - **取证要点**：B1-B6 签名 `inspect.signature` 实测；C9 以 `git diff -U0` hunk 行号证明 `_rebalance_kernel`（新行 104-212）/`_metrics_kernel`（213-251）零 hunk；H12 C8 九路径 `git diff --stat` 空输出；X10 E2 实测旧 1.0 meta → `ValueError`、B1 meta 1.1 可载入；J2 E2 `np.int64` 接受 + `json.dumps` 成功；F6/J10 引擎 `:517-518` 空早退 `{}`；X8 全仓 grep 严格键集仅 a01a（已升 1.1）+ a01b；G6 活文档无「信号与执行同一 bar」残留。
 - **条件项（2）**：X9 / L4 同源——代码面证据（`pyproject.toml` 零 diff）已闭环，仅剩**提交后 CI 四 job 全绿**待实测（与 A-01a X8 同构）。
-- **状态**：**Step 10 完成**——A-01b1 批次验收有条件通过，可提交；CI 回绿后回填 §14.5 关闭。
+- **提交与 CI（2026-12-05 回填）**：提交 `a798c71`（21 files, +2663/−41）推送 master；CI run **47377932247** 四 job 全绿——arch-check 52s / test(3.11) 5m51s / lock-check 8s / test(3.12) 6m41s。条件项闭环 → **通过 100/0/0，批次关闭**（CHECKLIST §14.2/§14.4/§14.5 已回填）。
+- **状态**：**A-01b1 批次关闭**（十步全链完成，验收通过）。遗留：A-01b2（cash_guard / round_lot / cost_model 成分 + `limitations` 升 1.2）。
 

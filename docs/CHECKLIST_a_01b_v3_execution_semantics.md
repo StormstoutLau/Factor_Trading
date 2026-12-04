@@ -2,7 +2,7 @@
 
 > **批次**：A-01b1（A-01b 子项；P1，条件性）
 > **日期**：2026-12-04
-> **状态**：**Step 9-10 完成**（Step 9 TDD 先红后绿全门禁绿，见 §13/§13.1；Step 10 验收 **有条件通过 98/0/2**——X9/L4 仅剩「提交后 CI 四 job 全绿」条件，见 §14）——**可提交**；CI 回绿后回填 §14.5。
+> **状态**：**Step 9-10 完成，批次关闭**（Step 10 验收 **通过 100/0/0**——初判 98/0/2，提交 `a798c71` 后 CI run 47377932247 四 job 全绿，条件项 2026-12-05 闭环，见 §14）。
 > **依据**：[DESIGN_a_01b](DESIGN_a_01b_v3_execution_semantics.md)（§16 Step 4 复审）/ [IMPL_a_01b](IMPL_a_01b_v3_execution_semantics.md)（§16 Step 6 复审）/ [RESEARCH_a_01b](RESEARCH_a_01b_v3_execution_semantics.md)（§13 Step 2 复审）
 > **统计口径**：RULE-2——Step 10 的验收统计只能来自本文件逐项核对，不得从 pytest 总数推算。
 > **计划项数**：**100 项**（A8 / B7 / C12 / D12 / X10 / F7 / G6 / H12 / I7 / J10 / K4 / L5）；Step 10 以逐项勾选为准。
@@ -99,7 +99,7 @@
 | **X6** | reference-diff 无 JIT 路径 | C8 不改 | `NUMBA_DISABLE_JIT=1` 下全绿 | E1 | ✅ |
 | **X7** | `metrics_method` 6 键不变 | C1 不改 | 既有精确键集断言通过 | E1 | ✅ |
 | **X8** | 结果消费者兼容 | C1 additive | A-01a 测试升 1.1 后通过；其他消费者仅读子集；无表外严格键集 | E3/E4 | ✅ |
-| **X9** | 无新增依赖 / Python 兼容 | C1-C3 | `git diff pyproject.toml` 为空；Python 3.11/3.12 CI 绿 | E1 | ⚠️ 条件（pyproject 零 diff ✅；CI 待提交） |
+| **X9** | 无新增依赖 / Python 兼容 | C1-C3 | `git diff pyproject.toml` 为空；Python 3.11/3.12 CI 绿 | E1 | ✅（CI run 47377932247 回填） |
 | **X10** | 旧 1.0 case dir 拒绝 + 迁移 | C2 版本强校验 | 旧 meta `spec_version=1.0` → `ValueError`；B1-B5 已重新生成 1.1 | E2/E1 | ✅ |
 
 ---
@@ -199,7 +199,7 @@
 | **L1** | 无伪进度 | Step 10 | 每条 ✅ 有证据出口；无“大概/应该” | E1-E5 审计 | ✅ |
 | **L2** | 取证矩阵 E1-E5 | Step 10 | 100 项逐项绑证据等级；E5 不进入结论 | 取证矩阵 | ✅ |
 | **L3** | RULE-2 统计 | Step 10 | 验收统计来自逐项勾选，非 pytest 总数 | 统计表 | ✅ |
-| **L4** | X9 收口 | Step 10 | CI 3.11/3.12 四 job 全绿；`pyproject.toml` 零 diff | CI run | ⚠️ 条件（待提交后验证） |
+| **L4** | X9 收口 | Step 10 | CI 3.11/3.12 四 job 全绿；`pyproject.toml` 零 diff | CI run | ✅（run 47377932247 回填） |
 | **L5** | C8 零 diff / 无越界 | Step 10 | 不修改清单 `git diff` 为空；无 A-01b2 代码混入 | `git diff`；E1 | ✅ |
 
 ---
@@ -257,15 +257,15 @@
 | B 接口 | 7 | 7 | 0 | 0 | `inspect.signature` 实测 + git diff |
 | C 不变式 | 12 | 12 | 0 | 0 | C9 以 hunk 行号精确取证 |
 | D 测试 | 12 | 12 | 0 | 0 | T-A01b-01..12 红→绿 |
-| X 兼容性 | 10 | 9 | 1 | 0 | X9：pyproject 零 diff ✅；CI 待提交 |
+| X 兼容性 | 10 | 10 | 0 | 0 | X9：pyproject 零 diff + CI run 47377932247 全绿（2026-12-05 回填） |
 | F 结果 schema | 7 | 7 | 0 | 0 | T07 断言 + E3 读码 + json.dumps 实测 |
 | G 文档 | 6 | 6 | 0 | 0 | S6 已回写 |
 | H 门禁 | 12 | 12 | 0 | 0 | §13.1 实测；H3/H4 带 `-k` 子串注记 |
 | I Step 8 一致性 | 7 | 7 | 0 | 0 | Step 8 已关闭 |
 | J 错误处理 | 10 | 10 | 0 | 0 | T01-T11 + 空结果读码 |
 | K 性能 | 4 | 4 | 0 | 0 | numba 性能子集 + E3 |
-| L ADD | 5 | 4 | 1 | 0 | L4：CI 四 job 待提交 |
-| **合计** | **100** | **98** | **2** | **0** | 条件项均为「CI 待提交验证」 |
+| L ADD | 5 | 5 | 0 | 0 | L4：CI run 47377932247 四 job 全绿（2026-12-05 回填） |
+| **合计** | **100** | **100** | **0** | **0** | 条件项已于提交后关闭 |
 
 ### 14.3 取证矩阵（2026-12-04，100 项逐项绑定）
 
@@ -342,7 +342,7 @@
 | X6 | ✅ | E1 | `NUMBA_DISABLE_JIT=1` 下 reference_diff + a01a + a01b **30 passed** |
 | X7 | ✅ | E1 | `test_metrics_single_source` 精确键集断言通过 |
 | X8 | ✅ | E4 | 全仓 grep：`LIMITATION_KEYS` 严格键集仅存在于 a01a（已升 1.1）与 a01b 两文件；其余消费者只读子集/无表外断言 |
-| X9 | ⚠️ 条件 | E1+E4 | `pyproject.toml` 零 diff ✅；Python 3.11/3.12 CI 四 job **待提交后实测**（L4 同源条件） |
+| X9 | ✅ | E1+E4 | `pyproject.toml` 零 diff；CI run **47377932247** test(3.11)/test(3.12)/lock-check/arch-check 四 job 全绿（2026-12-05 回填，L4 同源） |
 | X10 | ✅ | E2 | 伪造 1.0 meta → `ValueError: spec_version 不匹配: 1.0 != 1.1`；现行 B1 meta `1.1/signal_lag=1` 可载入；B1-B5 已重录 1.1 |
 
 **F 组（7 项）**
@@ -418,7 +418,7 @@
 | L1 | ✅ | E1-E4 | 本矩阵 98 ✅ 均绑定上表读数；无 E5；无「大概/应该」表述 |
 | L2 | ✅ | E1-E4 | 100 项逐项绑定（本节）；E5 0 项 |
 | L3 | ✅ | E1-E4 | §14.2 统计由本矩阵逐项汇总，非 pytest 推算 |
-| L4 | ⚠️ 条件 | E1 | `pyproject.toml` 零 diff ✅；CI 3.11/3.12 四 job **待提交后验证**（X9 同源） |
+| L4 | ✅ | E1 | CI run **47377932247** 四 job 全绿（arch-check 52s / test 3.11 5m51s / lock-check 8s / test 3.12 6m41s）；`pyproject.toml` 零 diff |
 | L5 | ✅ | E1+E4 | C8 清单零 diff（H12）；engine grep `cash_guard` 仅 limitations 声明（`V3_CASH_GUARD=False`）、`round_lot`/`lot_size`/`allow_missing_masks` 零命中——无 A-01b2 语义混入 |
 
 ### 14.4 ADD Iron Law（2026-12-04 勾选）
@@ -427,14 +427,14 @@
 - [x] 无 E5 支撑的结论（本批 0 项 E5）
 - [x] 统计来自逐项核对（§14.2 ← §14.3，RULE-2）
 - [x] C8 零 diff（H12：9 路径 `git diff --stat` 空输出 + C9 hunk 行号取证）
-- [ ] CI 四 job 全绿（**待提交后验证**——工作区未提交，CI 无法实测；与 A-01a X8 同构的条件项）
+- [x] CI 四 job 全绿（**run 47377932247**：test 3.11 / test 3.12 / lock-check / arch-check，提交 `a798c71` 触发，2026-12-05 回填）
 
-### 14.5 验收决定（2026-12-04）
+### 14.5 验收决定（2026-12-04 初判；2026-12-05 CI 回绿后关闭）
 
-**有条件通过（98 / 0 / 2 条件挂起）**。
+**通过（100 / 0 / 0），批次关闭**。
 
-- 通过：100 项中 98 项逐项核对通过，0 项不通过；条件挂起 2 项（X9、L4）均仅剩同一条件——**提交后 CI 四 job 全绿**，代码/依赖面证据（`pyproject.toml` 零 diff）已闭环。
-- 提交条件闭环动作：commit + push 后核对 CI run（test 3.11/3.12 × 2 job + lock-check + arch-check）全绿，回填本节与 §13.1；若 CI 红，按红项回修后重验收。
+- 2026-12-04 初判「有条件通过 98/0/2」：条件挂起 2 项（X9、L4）均仅剩同一条件——提交后 CI 四 job 全绿，代码/依赖面证据（`pyproject.toml` 零 diff）已闭环。
+- 提交 `a798c71` 推送后 CI run **47377932247** 四 job 全绿（test 3.11 / test 3.12 / lock-check / arch-check，2026-12-05 实测），条件闭环 → **通过**。
 - 遗留登记：A-01b2（cash_guard / round_lot / cost_model 成分 + `limitations` 升 1.2）不在本批；`NUMBA_DISABLE_JIT` reference-diff 已实测 30 passed。
 
 ---
