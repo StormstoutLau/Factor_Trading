@@ -250,7 +250,7 @@
 
 | ID | 优先级 | 事项 | 关联发现 | 前置/依赖 | 状态 |
 |---|---|---|---|---|---|
-| A-01 | **P1** | V3 成交语义修正 + 结果限制标记（选股按方向 / 整手与成本标记 / 掩码缺失拒绝运行） | P1-1 | — | pending |
+| A-01 | **P1** | V3 成交语义修正 + 结果限制标记（选股按方向 / 整手与成本标记 / 掩码缺失拒绝运行） | P1-1 | A-01b（lag/掩码拒绝/现金守卫/整手） | partial（A-01a done 2026-12-04，CI 待提交） |
 | A-02 | **P1** | 守护线程容错 + 存活监控 + readiness（relay/consumer/market） | P1-2 | — | pending |
 | A-03 | **P1** | 打包声明补全 + 安装态 CI（`import live/services/...`） | P1-3 | — | pending |
 | A-04 | P2 | 依赖分层修正 + 死依赖清理（复核降级：celery/sqlalchemy/pymysql/psycopg2 零导入） | P1-4 | 与 A-03 可合批 | pending |
@@ -3724,4 +3724,82 @@ L2 两项 + L4 全部落地 → P-011 golden 全局基线 → P-011 统计规范
 - **边界**：本审计为 E3 静态读码 + 既有 E1 门禁读数；未做 E2 运行时探针，未覆盖性能/优化器数值精度/`agents/`/Web UI/真实 Redis·CTP。A-01/A-02/A-08/A-11/A-20 修复前须补 E2 复现。
 - **终审（同日）**：[REVIEW_framework_audit_final_2026-12-04](REVIEW_framework_audit_final_2026-12-04.md)——反证式二次取证（读码 + **E2 探针 1 条** + 独立 agent 证据索引交叉印证），结论 **PASS-WITH-COMMENTS**：确认复核 20 项、**修正 A-01「覆盖」措辞**（`abs` 分支被 `tests/test_engine_v3.py` / `tests/test_numba_jit_performance.py` 执行但无方向断言，golden 未覆盖 → 缺陷不被任何测试捕获、修复后无回归保护）、**0 项升级**、**新增 A-22**（指纹含绝对路径，P3，E2 已证）与 **A-23**（卖出无持仓校验：gateway 仅 BUY reserve、11 个 Guard 均不读 `GuardContext.current_positions`、`ledger._apply_lot` 允许负持仓，P2）。终审后 **3 P1 / 10 P2 / 10 P3（23 项）**。
 - **状态**：报告、独立复核、终审与立项已落档；代码整改未开工（23 项均 `pending`）。
+
+### 3.121 A-01a V3 筛选语义 Step 1 调研（2026-12-04）
+
+- **触发**：用户「启动 A-01a 遵守 spec workflow 规范 先执行 step1 调研」。
+- **范围**：A-01 的第一个子项（A-01a）——V3 `abs` 选股方向修正 + 结果限制标记；同日 lag、掩码缺失拒绝、现金守卫、整手/成本模型拆 A-01b。
+- **交付**：[RESEARCH_a_01a_v3_screening_semantics](RESEARCH_a_01a_v3_screening_semantics.md)——C1-C20 代码事实（@`916825a`）、S1-S5 外部来源（T1，DOI/arXiv 已解析；S1 为预印本、S2 仅 SSRN 版）、G-A01a-1..9、M-A..M-D、U-A01a-1..8、O-A01a-1..4。
+- **关键结论**：① `_rebalance_kernel` 的 `abs_signal >= threshold` 会把负信号等权买入（手工最小反例 `signal=[2,-3,1,0.5], top_n=2`）；② `signal[i]` 与 `close[i]` 同索引日成交，默认动量信号又由 `close[i]` 计算，属 decision-time 不一致（arXiv:2605.23959v1 的 `EXEC_CLOSE`）；③ `_generate_results` 不包含 `purpose`/`unsupported_features`/任何限制标记；④ `abs` 分支被单测执行但无方向断言，golden G4/G5 只覆盖 `signal > 0` 分支；⑤ 并列 `>=` 可超选 `top_n`，现有随机测试无确定性用例。
+- **证据边界**：E3 静态读码 + T1 文献；**E2 未执行**（本 session 工作区未受信任，禁止仓内脚本）；Step 9 必须补 F5 红→绿。最近门禁基线（P-060b，2026-12-02，非本 session 复跑）：collect 1690 / 1689 passed + 1 skipped / golden 22 / p059 63 / mypy 167 / black 348 / lint-imports 3 kept / uv lock exit 0。
+- **Step 2 复审（同日，独立 agent）**：**PASS-WITH-COMMENTS**——**0 P1 / 1 P2 / 3 P3**。基线确认（`916825a`→`8868aa9` 仅 docs，核心零改动）；C1-C20 **20/20 确认**；§2.1 两例推演成立（负信号入选 / 并列超选）；S1/S3/S4/S5 复核通过，**S2 修正**（期刊版 DOI `10.3905/jfds.2019.1.064`，*JFDS* 1(1):64-74, 2019 经同通道检索可解析 → Step 1「标题检索返回空/期刊版未解析」读数不可复现，已回写来源表与降级链，维持只引 SSRN 版）；K1-K6 无 E3 误标；A-01a/A-01b 切分与上游一致；3 P3（S5 双通道补注已回写、推演前提登记、H-A01a-3 保留至 Step 3）。复审未执行仓内代码（E3 只读）。门禁五项全勾选（RESEARCH §10），无 FALSIFIED / CONFLICT。
+- **状态**：**Step 1-2 完成**（Step 3 见 §3.122）；未写代码、未提交。
+
+### 3.122 A-01a V3 筛选语义 Step 3 DESIGN（2026-12-04）
+
+- **触发**：用户「继续执行 Step 3 DESIGN」。
+- **交付**：[DESIGN_a_01a_v3_screening_semantics](DESIGN_a_01a_v3_screening_semantics.md)——D1-D9 决策、M1-M11 拒绝方案、I1-I12 不变式、T-A01a-01..09 测试映射、ADR-0010 三问、U-A01a-9..12 未决项。
+- **核心裁决**：① V3 `n_stocks > top_n` 改为 **long-only `signal>0` top_n**；正信号不足时全选正信号，超过时按 signal 降序取恰好 top_n；② 并列按**股票索引升序**确定性截断（修 `>=` 超选）；③ `buyable` 仍**先选后过滤、不补位**；④ `top_n<=0` → 不产生新目标（维持持仓/现金）；⑤ 结果新增 `limitations`（11 键：`schema_version/purpose/unsupported_features/selection_rule/tie_break/execution_timing/signal_timing/cost_model/lot_rounding/cash_guard/masks_applied`）；⑥ `masks_applied` 用 `{"buyable":bool,"sellable":bool}` dict；⑦ **两处镜像**同步：`tests/_reference_impl.py::ref_rebalance_kernel` 与 `scripts/external_benchmark/_spec.py::select_top`，并加 parity 测试；⑧ 历史文档只加 superseded 注记。
+- **兼容性**：golden G4/G5 零重录；cross-engine 5 例不变；P-015 B1-B5 因子全正互异、输出不变；`metrics_method` 键集不变；新增键 additive。行为变更 = `n_stocks > top_n` 且存在负信号（或并列）的 V3 选股；另有 `top_n<=0` 边界从“旧实现全选”改为“不产生新目标”。
+- **测试计划**：新增 9 例（方向 / tie / 引擎 / limitations schema / masks_applied / 非 abs 守卫 / top_n<=0 / 镜像 parity+期望 mask / spec 语义）；红→绿顺序与两处红读数（新测试红 + 参考实现更新后的差分红）已写入 DESIGN §12.3；T-A01a-08 经 Step 4 P2-1 修正为附新语义期望 mask（步骤 1 即红）。
+- **边界**：同日 lag/T+1、掩码缺失拒绝、现金守卫、整手/成本模型、sellable 语义、无效价格稀释、±inf 均不在本批；U-A01a-9..12 登记。
+- **Step 4 复审（同日，独立 agent）**：**PASS-WITH-COMMENTS**——**0 P1 / 1 P2 / 2 P3**，可进 Step 5。D1-D9 / M1-M11 / I1-I12 / T-A01a 全部判定确认；**兼容性四链闭合**（golden `top_n=n_codes` / cross-engine 2 股 / P-015 B4 旧 `abs>=3`≡新 {3}+补{2} 输出不变 / reference-diff variant 0 含负 7 组 case 更新参考后必红）；复审补充算法正确性证明（`a < top_n ≤ a+c` 保证 tie 补齐恰好、`-inf` 哨兵不误入、argpartition 规避 kth=0 退化）；**全仓无既有测试依赖 `top_n=0` 全选旧行为**。回写：**P2-1** T-A01a-08 补新语义期望 mask（步骤 1 即红，原“纯 parity 步骤 1 绿”标注不成立）；P3-1 §2.1 两行引用补正；P3-2 T-A01a-05 红源标注（limitations KeyError，非行为转红）。SPEC_PROCESS Step 4 五门禁全勾选（DESIGN §20.5）。
+- **状态**：**Step 1-4 完成**（可进 Step 5 IMPLEMENTATION）；未写代码、未提交。
+
+### 3.123 A-01a V3 筛选语义 Step 5 IMPLEMENTATION（2026-12-04）
+
+- **触发**：用户「继续执行 Step 5 IMPLEMENTATION」。
+- **交付**：[IMPL_a_01a_v3_screening_semantics](IMPL_a_01a_v3_screening_semantics.md)——C1-C7 变更清单、S0-S6 实施顺序、接口签名/回退点、低效操作排除表（10 项）、D-IMPL-1..5 派生实施决策、门禁预期。
+- **实施拆解**：C1 `core/engine_v3_vector.py`（8 常量 + kernel 选股块 + `limitations`）；C2 `tests/_reference_impl.py` 镜像；C3 `scripts/external_benchmark/_spec.py::select_top` 镜像；C4 `tests/test_reference_diff.py` +1 并列 case；C5 新增 `tests/test_a01a_v3_direction_semantics.py` 9 例；C6 口径表/3 份历史注记/CHANGELOG/PROGRESS；C7 不修改清单（V2/config/data_v3/factory/cli/live/services/filter/strategies/golden/cross-engine）。
+- **关键实施决策**：D-IMPL-1 T08 单函数循环 7 组（不 parametrize，保持 `-k a01a`=9）；D-IMPL-2 内核用 `np.zeros`（float64/`np.bool_`）而非 `np.empty`（**Step 8 勘误**：本条原文写反为「用 bool 而非 np.bool_」，以 IMPL §12 现行为准——Step 6 P2-2 修正）；D-IMPL-3 内核用标量循环填 `work`（参考/规格侧用 `np.where`）；D-IMPL-4 `limitations` 只在结果层构造一次；D-IMPL-5 reference-diff 加并列 case 不改测试函数数。
+- **红绿顺序**：S1 写 9 例（T01/02/03/04/05/07/08/09 红，T06 守卫绿）→ S2 参考镜像（`test_reference_diff` 红）→ S3 内核（T01/02/03/06/07/08 绿）→ S4 结果限制块（T04/05 绿）→ S5 规格镜像（T08/09 绿）→ S6 文档+门禁。
+- **门禁预期（Step 9 实测）**：collect **1690→1699** / 全量 **1689→1698 passed + 1 skipped** / `-k a01a` **9** / golden **22 零重录** / p059 **63** / mypy **167·0** / black **348→349** / lint-imports **3 kept** / `uv lock --check` exit 0 / `verify_p015` 手动 exit 0。
+- **Step 6 复审（同日，独立 agent）**：**PASS-WITH-COMMENTS**——**0 P1 / 2 P2 / 3 P3**，可进 Step 7。IMPL §14 八项全确认：依赖无新增（pyproject 逐项核对）、4 接口签名逐参一致、T08 七组期望 mask 桌面推演全对、门禁算术/`-k` 模块名匹配机制/mypy 面不含 tests/（workflows L46 逐字核对）均成立。回写：**P2-1** S3 行 T08 改「仍红」（parity 含 spec，S5 才转绿）；**P2-2** `dtype=bool` → `np.bool_`（撤回「JIT 内已有 bool 先例」失实引证，Step 9 首跑验证编译）；P3-1 `> 0` 恢复与现行 L113 逐字一致（D2 承诺）；P3-2 B2「32 组」裁决不强制加注（现网格 26 组系 P-011 后去重，A-01a 后 27 组）；P3-3 测试函数名带 ID 前缀登记。复审记录落档 [IMPL §16](IMPL_a_01a_v3_screening_semantics.md)。
+- **状态**：**Step 1-6 完成**（可进 Step 7 CHECKLIST）；未写代码、未执行门禁、未提交。
+
+### 3.124 A-01a V3 筛选语义 Step 7 CHECKLIST（2026-12-04）
+
+- **触发**：用户「继续执行 Step 7 CHECKLIST」。
+- **交付**：[CHECKLIST_a_01a_v3_screening_semantics](CHECKLIST_a_01a_v3_screening_semantics.md)——A-L 组 **88 项**，每项含 DoR / DoD / 证据出口 / 状态；不预填通过。
+- **分组**：A 功能与语义 8 / B 接口 7 / C 不变式 12 / D 测试 9 / X 兼容性 8（**Step 8 勘误**：原写 E 兼容性，组名已由 E 改 X）/ F 结果 schema 6 / G 文档 6 / H 门禁 11 / I Step 8 一致性 7 / J 错误处理 6 / K 性能 3 / L Step 10 ADD 5。
+- **关键判据**：方向负信号不买（T01/T03）；并列精确 top_n（T02/T08）；非 abs 分支逐字不变（T06/golden/cross）；`limitations` 11 键（T04）；`masks_applied` 三态（T04/T05）；`top_n<=0` 原样（T07）；镜像 parity（T08/T09）；reference-diff JIT + 无 JIT（X4/X5）；golden 22 零重录 / cross 5 / P-015 28+1 豁免（X1-X3）（**Step 8 勘误**：原括号为改名前旧组号 E4/E5、E1-E3）。
+- **门禁预期**：collect **1699** / 全量 **1698 passed + 1 skipped** / `-k a01a` **9** / golden **22** / p059 **63** / mypy **167·0** / black **349** / lint **3 kept** / uv lock **0** / `verify_p015` **exit 0**。
+- **Step 9 红→绿记录**：S0-S6 表已留“实测（Step 9 填）”，未执行任何命令；F5 红/绿两读数形态已定义。
+- **Step 8/10 占位**：I 组一致性 7 项、L 组 ADD 5 项、§14.2 验收统计与 §14.3 取证矩阵均留待 Step 8/10 填写，禁止从 pytest 总数推算（RULE-2）。
+- **状态**：Step 7 完成，待 Step 8 一致性；未写代码、未执行门禁、未提交。
+
+### 3.125 A-01a V3 筛选语义 Step 8 一致性复审（2026-12-04）
+
+- **触发**：用户「执行step8」。
+- **方式**：主审自查声明（RULE-4）——两次独立 agent 调用（Explore）均仅返回片段索引、未产出 I1-I7 裁决报告（降级如实记录于 CHECKLIST §15）；主审按 I1-I7 逐项读码核对四文档 + PROGRESS。
+- **结论**：**PASS-WITH-COMMENTS**——0 P1 / 0 P2 / 3 P3（全部回写）；I1-I7 全过，可进 Step 9。
+- **回写**：[CHECKLIST_a_01a](CHECKLIST_a_01a_v3_screening_semantics.md) §9 I 组 7 项置 ✅、新增 §15 Step 8 复审记录（15.1 裁决表 / 15.2 P3 处置 / 15.3 交叉核对）、§14.3 残留 `E7`→`X7`、原 §15/16 顺延为 §16/17；RESEARCH U-A01a-3 加「以 DESIGN D5 为准」注记；RESEARCH/DESIGN/IMPL/CHECKLIST 四文档头部状态行更新。
+- **勘误**（P3-2/P3-3）：§3.123 D-IMPL-2 行与 Step 6 P2-2 修正后 IMPL 相反、§3.124 分组/判据行残留改名前旧词表——已在原行内加勘误注（不重写历史结论）。
+- **I7 派生需求映射**：D-IMPL-1→D8/H3、D-IMPL-2→A1/K1、D-IMPL-3→K2、D-IMPL-4→K3、D-IMPL-5→X4。
+- **证据边界**：纯文档静态核对（E3/E4）；未执行任何命令；未写代码。
+- **状态**：Step 8 完成；Step 9 TDD（需工作区可执行权限，S0-S6 红绿链）与 Step 10 验收待执行。
+
+### 3.126 A-01a V3 筛选语义 Step 9 TDD（2026-12-04）
+
+- **触发**：用户「好的，执行吧」。
+- **代码变更**：C1 `core/engine_v3_vector.py`（kernel 选股块 long-only top_n + 索引升序 tie-break；8 常量；`limitations` 11 键；模块 docstring）；C2 `tests/_reference_impl.py::ref_rebalance_kernel`；C3 `scripts/external_benchmark/_spec.py::select_top`（+ mypy 类型标注）；C4 `tests/test_reference_diff.py` +1 确定性并列 case；C5 新增 `tests/test_a01a_v3_direction_semantics.py` 9 例；C6 口径表 + 3 份历史注记 + CHANGELOG + PROGRESS。
+- **红→绿（S0-S6，E1）**：S0 基线 collect 1690 / golden 22 / p059 63 → S1 新测试 **8 failed / 1 passed**（T06 守卫绿；红源 = 负信号 50000 / 并列 25000 / 引擎列 500 / `KeyError: 'limitations'` / top_n=0 旧全选 12.5 / 期望 mask 不符），`test_reference_diff` 9 passed → S2 参考镜像后 **2 failed / 7 passed**（镜像漂移红）→ S3 内核后 **5 passed / 4 failed**（T04/05/08/09 红），reference-diff + numba 性能 16 passed（`np.bool_` JIT 编译通过）→ S4 limitations 后仅 T08/T09 红（16 passed 含 metrics）→ S5 规格后 **9 passed**、`verify_p015` **28 断言 + 1 豁免 exit 0** → S6 全绿。
+- **门禁（E1）**：collect **1699** / 全量 **1698 passed + 1 skipped**（207.03s，`MPLBACKEND=Agg`）/ `-k a01a` **10**（9 新增 + 1 既有名称碰撞）/ golden **22 零重录** / `-k p059` **63** / mypy **167 files 0** / black **349 unchanged** / lint-imports **3 kept 0 broken** / `uv lock --check` exit 0（139 packages）/ `NUMBA_DISABLE_JIT=1` reference-diff **9 passed**。
+- **偏差登记**：**D-S9-1** `-k a01a` 实测 10（既有 `test_p060a_a01a_commission_floor_applies` 名称含 a01a；不改既有测试）；**D-S9-2** `_spec.select_top` 首版 mypy `no-any-return` 1 条 → 加 `work: np.ndarray` + `threshold = float(...)` 后 167·0；**D-S9-3** Step 5/6 静态推演遗漏名称碰撞，归入 D-S9-1。
+- **零变更面**：`tests/golden/`、`pyproject.toml`、V2/config/data_v3/factory/cli/live/services/filter/strategies 均零 diff（`git status` 核对）。
+- **证据边界**：E1 = 本 session 实际执行命令（全量/定向/mypy/black/lint/uv/verify_p015）；工作区本轮已获用户授权执行仓内脚本。
+- **状态**：Step 9 完成；Step 10 验收（CHECKLIST §14.2 统计 / §14.3 取证矩阵 / §14.4 Iron Law / §14.5 决定 / L 组 ADD）待执行；未提交。
+
+### 3.127 A-01a V3 筛选语义 Step 10 验收（2026-12-04）
+
+- **触发**：用户「好的，执行 Step 10 验收」。
+- **方式**：主审自查（RULE-4 降级声明——独立 agent 前次两度未产出裁决报告）；88 项逐项核对，不从 pytest 总数推算（RULE-2）。
+- **补充证据（E1/E3/E4）**：cross-engine 定向复跑 **5 passed**；`inspect.signature` 四接口同构（kernel/ref 9 参、`select_top`、`_generate_results`）；`_reference_impl.py` 无 core import（oracle 独立）；口径表 abs 提及仅存 A-01a 勘误性注记；内核无 `np.argsort`/`abs_signal`/超选残留。
+- **逐项核对（CHECKLIST §14.2）**：A 8/8、B 7/7、C 12/12、D 9/9、**X 7/8（X8 CI 待办）**、F 6/6、G 6/6、H 11/11、I 7/7、J 6/6、K 3/3、L 5/5 → **总计 88 = 87 通过 + 0 失败 + 1 待办**；逐行 `总数=通过+失败+待办` 与列和均满足。
+- **取证矩阵（§14.3）**：九行全部填毕（E1 命令读数 ×6 / E2 verify_p015 / E3 静态 / E4 grep）。
+- **Iron Law（§14.4）**：四项全部勾选（断言非恒真 / 盲区已扫描 / 独有约束有测试 / 阻断修正有回归）。
+- **L 组 ADD**：L1-L5 全过（Spec 质量门 / 完整性 / 忠实度 / 必要性 / 语义）。
+- **验收决定（§14.5）**：**有条件通过**——唯一条件 = 提交推送后 CI 四 job 全绿（Python 3.11/3.12，X8 待办）；建议提交前独立 code review 补强。
+- **台账收口**：§1.4.1 A-01 → **partial**（A-01a done、A-01b pending）；CHANGELOG Added 条目补门禁读数。
+- **状态**：**Step 10 完成，A-01a 批次本地收口**；待提交/CI（需用户授权）。
 

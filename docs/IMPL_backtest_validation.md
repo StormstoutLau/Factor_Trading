@@ -280,7 +280,7 @@ def ref_v3_nav(cash, positions, prices): ...
 **实施要点**：
 
 1. `ref_rebalance_kernel` 必须与内核**归约顺序一致**：成本与现金均用**逐元素循环累加**（numba `@njit` 下 `np.sum` 即顺序累加；NumPy `np.sum` 为 pairwise 归约，实测 200 组中 100 组末位差 1 ulp——F-S9-2），以保证比特一致。
-2. 选股阈值语义镜像：`n_stocks <= top_n → signal>0`；否则 `threshold = np.partition(abs_signal, -top_n)[-top_n]`，`selected = abs_signal >= threshold`（**保留并列超选语义**）。
+2. 选股阈值语义镜像：`n_stocks <= top_n → signal>0`；否则 `threshold = np.partition(abs_signal, -top_n)[-top_n]`，`selected = abs_signal >= threshold`（**保留并列超选语义**）。——**A-01a 注（2026-12-04）**：本条为 P-011 时点记录；A-01a 起参考实现已同步为 long-only `signal > 0` top_n + 索引升序 tie-break。
 3. `ref_build_target_positions` 覆盖四分支：权重 ≤0 且有持仓 → 清仓；价格 `None`/≤0 → 维持；`raw = weight*tv*buffer/price`；`round_lot` → `floor(raw/lot)*lot`，否则 `int(raw)`。
 4. `ref_calculate_cost` 公式：`max(amount*rate, commission_min) + amount*exchange_fee + (卖 ? amount*stamp : 0) + amount*slippage`；`asset_cost.commission_rate is None` 时用 cfg 费率（调用方传有效值）。
 5. 禁止 import `core.engine_v3_vector` / `core.target_positions` / `core.execution` 的实现函数（仅可 import 常量/枚举）。

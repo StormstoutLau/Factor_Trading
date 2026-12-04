@@ -33,6 +33,8 @@ def ref_rebalance_kernel(
 ) -> tuple[np.ndarray, float]:
     """V3 再平衡内核的参考实现（DESIGN §4.2 语义）。
 
+    A-01a 起选股为 long-only top_n + 索引升序 tie-break。
+
     归约顺序与内核保持一致（成本逐元素累加、现金净额按索引顺序累加），
     以保证浮点结果比特一致：``@njit`` 下 ``np.sum`` 为顺序累加，
     而 NumPy 的 ``np.sum`` 采用 pairwise 归约（实测 200 组中约半数末位不同），
@@ -41,12 +43,29 @@ def ref_rebalance_kernel(
     n_stocks = len(signal)
     signal_clean = np.nan_to_num(signal, nan=0.0)
 
+    if top_n <= 0:
+        return positions.copy(), float(cash)
+
     if n_stocks <= top_n:
         selected = signal_clean > 0
     else:
-        abs_signal = np.abs(signal_clean)
-        threshold = np.partition(abs_signal, -top_n)[-top_n]
-        selected = abs_signal >= threshold
+        positive = signal_clean > 0
+        n_positive = int(np.sum(positive))
+        if n_positive == 0:
+            selected = np.zeros(n_stocks, dtype=bool)
+        elif n_positive <= top_n:
+            selected = positive
+        else:
+            work = np.where(positive, signal_clean, -np.inf)
+            threshold = np.partition(work, n_stocks - top_n)[n_stocks - top_n]
+            selected = work > threshold
+            need = top_n - int(np.sum(selected))
+            for i in range(n_stocks):
+                if need <= 0:
+                    break
+                if work[i] == threshold:
+                    selected[i] = True
+                    need -= 1
 
     selected = selected & buyable_mask
     n_selected = np.sum(selected)

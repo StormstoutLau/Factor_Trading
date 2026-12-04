@@ -163,7 +163,7 @@
 
 | # | 锚点 | 核对 |
 |---|------|------|
-| 1 | `_spec.py:97-103` select_top（`s>0` :101 / argpartition `:103`）↔ 内核 `engine_v3_vector.py:112-118` | ✅ 逐字翻译 |
+| 1 | `_spec.py:97-103` select_top（`s>0` :101 / argpartition `:103`）↔ 内核 `engine_v3_vector.py:112-118` | ✅ 逐字翻译（P-015 时点；A-01a 后已同步 long-only 新语义） |
 | 2 | `_spec.py:129`（last_pv 规模）↔ 内核 `:128` | ✅ |
 | 3 | `_spec.py:138-139`（`Σ|trade|×P×rate` + 现金净额）↔ 内核 `:146-151` | ✅（含无现金约束语义） |
 | 4 | `run_vectorbt.py:47/62/66/68/79/83/85`（fees=rate+perturb、amount、cash_sharing、call_seq='auto'、targetpercent）↔ DESIGN §5 表 | ✅ 一致（含 F-S9-P015-1 修正后形态） |

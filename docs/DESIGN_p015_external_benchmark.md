@@ -44,6 +44,8 @@
 
 - **标的与资金**：L0-L2 用 2 标的（`n_stocks=2 <= top_n=2` → V3 内核走 `signal > 0` 分支，`engine_v3_vector.py:112-113@607f1c3`），L3 用 4 标的 + `top_n=2`（argpartition 分支 `:116-118`）。
 - **因子构造（D4）**：L0-L2 因子取正常数（如 `[[1, 2]]×T`，两标的恒入选）；L3 因子取互异正值且在预定翻转日**变序不变值域**（杜绝 `abs >= threshold` 并列超选）。
+
+> **A-01a superseded 注（2026-12-04）**：本节 `abs >= threshold` / `signal > 0` 为 P-015 时点事实；A-01a 起 `n_stocks > top_n` 改为 long-only `signal > 0` top_n + 索引升序 tie-break。B1-B5 因子全正且互异，选中集与读数不变（`verify_p015` 28 断言 + 1 豁免 exit 0）。
 - **定价**：确定性函数（sin 波动 / 常量），无随机数；`initial_capital=1e7`；`cost_rate` 按 layer 取 0 或 0.001。
 - **日期**：`rebalance_freq=1` → V3 在 `i=1..T-1` 逐日再平衡（首日只估值不交易，`:313-316`）。
 
@@ -94,6 +96,8 @@ qty_vbt_spec[i,j]    = V_cur[i]  / (n × P[i,j])，  V_cur = cash[i-1] + Σ_k qt
 ### 3.4 B4（L3）多期累积——4 标的、选股翻转、零费用
 
 driver 按声明规格复算选股（`abs(signal)` top-2，逐日）、规格 qty 与逐日 cash/pv，vectorbt 以 from_orders 执行同一规格订单序列。
+
+> **A-01a 注（2026-12-04）**：上文“`abs(signal)` top-2”为 P-015 时点规格；A-01a 后为 long-only `signal > 0` top-2。B4 翻转日因子互异，新旧选中集一致，读数不变。
 
 **I4**：T=6 日内**逐日** `qty / cash / pv` 三量恒等（rtol=1e-12）；覆盖「卖出旧选股 + 买入新选股」的现金过桥。
 
@@ -159,7 +163,7 @@ python scripts/external_benchmark/verify_p015.py --case-dir <case_dir> --report 
 | 锚点 | 语义 | 对规格的影响 |
 |------|------|--------------|
 | `engine_v3_vector.py:112-113` | `n_stocks <= top_n` → `signal > 0` 入选 | L0-L2 因子必须全正 |
-| `:116-118` | argpartition 取 `abs >= threshold`，并列超选 | L3 因子值域互异 |
+| `:116-118` | argpartition 取 `abs >= threshold`，并列超选（P-015 时点；A-01a 后改为 long-only top_n + 索引升序） | L3 因子值域互异 |
 | `:128` | 目标值 = `last_pv × 1/n_selected` | 规模参考值 = 前一日 pv（B2 核心） |
 | `:132` | `prices > 0` 才生成目标仓 | 价格恒正 |
 | `:138-140` | 非 sellable 持仓目标清零 | 本批 cases 全 sellable（掩码不进首例范围） |

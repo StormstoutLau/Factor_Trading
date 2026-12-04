@@ -91,6 +91,20 @@ def _kernel_cases():
             "cost_rate": 0.0,
         }
     )
+    # A-01a：确定性并列 case，锁定 tie-break（索引升序取恰好 top_n）
+    cases.append(
+        {
+            "positions": np.zeros(4),
+            "cash": 1_000_000.0,
+            "last_pv": 1_000_000.0,
+            "signal": np.array([1.0, 1.0, 1.0, 1.0]),
+            "prices": np.full(4, 10.0),
+            "buyable": np.ones(4, dtype=bool),
+            "sellable": np.ones(4, dtype=bool),
+            "top_n": 2,
+            "cost_rate": 0.0,
+        }
+    )
     return cases
 
 

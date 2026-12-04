@@ -1,7 +1,8 @@
 """P-015 对拍规格层：案例定义 + 声明式规格模拟器。
 
 规格 = [DESIGN_p015_external_benchmark.md](../../docs/DESIGN_p015_external_benchmark.md)
-§3 / §8 对 V3 内核语义的逐字翻译（E3 @`607f1c3`）。两侧引擎各自对规格断言；
+§3 / §8 对 V3 内核语义的逐字翻译（E3 @`607f1c3`）。A-01a 起选股改为 long-only
+top_n（[DESIGN_a_01a](../../docs/DESIGN_a_01a_v3_screening_semantics.md) §4）。两侧引擎各自对规格断言；
 规格之间的差异写成恒等式（DESIGN D3，不互比两侧输出）。
 
 案例数据全部确定性构造（无随机数），保证可重放（E1）。
@@ -81,7 +82,8 @@ def build_data(spec: CaseSpec) -> tuple[pd.DataFrame, pd.DataFrame, list[int]]:
         # 常量价：规避 V3「无现金约束」（last_pv 定规模 + 持仓升值 → 超现金补仓）
         # 与 vectorbt「现金不足拒单」的语义冲突（F-S9-P015-2，DESIGN §5 预案②）
         close = np.tile(np.array([8.0, 12.0, 18.0, 26.0]), (t, 1))
-        # 翻转日 i=3：变序不变值域（互异 → 无 abs>=threshold 并列超选）
+        # 翻转日 i=3：变序不变值域（互异 → 无并列；A-01a 后按 signal top_n，
+        # 新旧选中集一致）
         factor = np.empty((t, 4))
         factor[:3] = np.array([1.0, 2.0, 3.0, 4.0])
         factor[3:] = np.array([4.0, 3.0, 2.0, 1.0])
@@ -95,13 +97,32 @@ def build_data(spec: CaseSpec) -> tuple[pd.DataFrame, pd.DataFrame, list[int]]:
 
 
 def select_top(signal_row: np.ndarray, top_n: int) -> np.ndarray:
-    """V3 选股规则规格（engine_v3_vector.py:112-118 逐字翻译）。"""
+    """V3 A-01a 选股规格：long-only signal desc top_n + 索引升序 tie-break。"""
     s: np.ndarray = np.nan_to_num(signal_row, nan=0.0)
-    if len(s) <= top_n:
+    n = len(s)
+    if top_n <= 0:
+        return np.zeros(n, dtype=bool)
+    if n <= top_n:
         return np.asarray(s > 0)
-    abs_s: np.ndarray = np.abs(s)
-    threshold = abs_s[np.argpartition(abs_s, -top_n)[-top_n]]
-    return np.asarray(abs_s >= threshold)
+
+    positive = s > 0
+    n_positive = int(positive.sum())
+    if n_positive == 0:
+        return np.zeros(n, dtype=bool)
+    if n_positive <= top_n:
+        return positive
+
+    work: np.ndarray = np.where(positive, s, -np.inf)
+    threshold = float(np.partition(work, n - top_n)[n - top_n])
+    selected = work > threshold
+    need = top_n - int(selected.sum())
+    for i in range(n):
+        if need <= 0:
+            break
+        if work[i] == threshold:
+            selected[i] = True
+            need -= 1
+    return selected
 
 
 def _simulate(close: np.ndarray, factor: np.ndarray, spec: CaseSpec, size_on: str) -> dict:

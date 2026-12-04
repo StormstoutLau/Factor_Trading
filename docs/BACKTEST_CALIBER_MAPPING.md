@@ -27,17 +27,20 @@
 
 | 维度 | V2 `BacktestEngineV2`（事件驱动） | V3 `VectorBacktestEngine`（向量化） | 代码锚点 |
 |------|-----------------------------------|--------------------------------------|----------|
-| **信号时点** | 交易日 T 收盘后计算（`_composite_signal`） | 同一索引日 `signal[i]`（全期预计算） | `engine_v2.py:345-430`；`engine_v3_vector.py:257-277` |
-| **成交时点与价格** | **T+1 开盘**（待执行队列 / `ExecutionPolicy`） | **同日 i 收盘**（`_rebalance_kernel` 用 `close[i]`） | `engine_v2.py:310-321`；`engine_v3_vector.py:315-317`、`:366` |
-| **目标仓位缓冲** | `value_buffer=0.985`（留 1.5% 现金） | 无缓冲，满仓 `Σw=1` | `target_positions.py:51`；`engine_v3_vector.py:126-127` |
+| **信号时点** | 交易日 T 收盘后计算（`_composite_signal`） | 同一索引日 `signal[i]`（全期预计算） | `engine_v2.py:345-430`；`engine_v3_vector.py:330-350` |
+| **成交时点与价格** | **T+1 开盘**（待执行队列 / `ExecutionPolicy`） | **同日 i 收盘**（`_rebalance_kernel` 用 `close[i]`） | `engine_v2.py:310-321`；`engine_v3_vector.py:403-458` |
+| **目标仓位缓冲** | `value_buffer=0.985`（留 1.5% 现金） | 无缓冲，满仓 `Σw=1` | `target_positions.py:51`；`engine_v3_vector.py:175-176` |
 | **整手约束** | 有，`lot_size=100`，`floor` | 无（连续股数） | `target_positions.py:130-134`；`_rebalance_kernel` |
-| **选股并列** | 按优化器权重，`target_count` 截断 | `argpartition` 阈值 `>=`，并列超选 | `engine_v3_vector.py:114-117` |
-| **费用** | 佣金（万 3，下限 5 元）+ 印花税 0.1%（仅卖）+ 滑点 0.1% | 单一 `cost_rate`（默认 0.001），**双边对称、无下限、无印花税细分** | `execution.py:331-372`；`engine_v3_vector.py:145-150` |
-| **复权** | 成交/估值用 `raw`，信号/收益用 `hfq`（P-012 D2） | 使用 `DataLoaderV3` 传入价（`from_data_manager` 取 `hfq`） | `engine_v2.py:339-343`；`data_v3.py:103-128` |
-| **可交易掩码** | universe filter：停牌 / 涨跌停 / ST / 次新 / 因子缺失 | `buyable`/`sellable` 可选入参，**缺省全 True** | `filter/universe_filter_clean.py`；`engine_v3_vector.py:355-363` |
-| **估值** | 逐日盯市 `cash + Σ|qty|×price` | `pv[i] = cash[i] + Σ positions[i]×close[i]` | `tracker.py:289-296`、`:223-239`；`engine_v3_vector.py:318-320` |
+| **选股方向** | 按优化器权重（long-only，不做空） | **long-only**：只买 `signal > 0`；负信号不买（A-01a 修正 abs 选股） | `engine_v3_vector.py:131-159` |
+| **选股并列** | 按优化器权重，`target_count` 截断 | `argpartition` 阈值，取恰好 `top_n`；并列按股票索引升序（A-01a） | `engine_v3_vector.py:132-158` |
+| **费用** | 佣金（万 3，下限 5 元）+ 印花税 0.1%（仅卖）+ 滑点 0.1% | 单一 `cost_rate`（默认 0.001），**双边对称、无下限、无印花税细分** | `execution.py:331-372`；`engine_v3_vector.py:193-199` |
+| **复权** | 成交/估值用 `raw`，信号/收益用 `hfq`（P-012 D2） | 使用 `DataLoaderV3.from_pandas_dataframes` 传入价；**调用方传入、V3 不做复权转换** | `engine_v2.py:339-343`；`data_v3.py:55-126` |
+| **可交易掩码** | universe filter：停牌 / 涨跌停 / ST / 次新 / 因子缺失 | `buyable`/`sellable` 可选入参，**缺省全 True** | `filter/universe_filter_clean.py`；`engine_v3_vector.py:429-436` |
+| **估值** | 逐日盯市 `cash + Σ|qty|×price` | `pv[i] = cash[i] + Σ positions[i]×close[i]` | `tracker.py:289-296`、`:223-239`；`engine_v3_vector.py:392-393` |
 | **强平** | 末日强制平仓并追加同日第二次快照 | 无（持仓跨末日持有） | `engine_v2.py:314-317`、`:461-529` |
-| **输出** | `snapshots` / `trades` / 绩效指标 / `additional_info` | `portfolio_value` / `returns` / 6 项指标 | `engine_v2.py:1019-1100`；`engine_v3_vector.py:387-410` |
+| **输出** | `snapshots` / `trades` / 绩效指标 / `additional_info` | `portfolio_value` / `returns` / 6 项指标 / `metrics_method` / `limitations`（A-01a） | `engine_v2.py:1019-1100`；`engine_v3_vector.py:460-508` |
+
+> **A-01a 变更注（2026-12-04）**：V3 `n_stocks > top_n` 选股由 `abs(signal)` 改为 long-only `signal > 0` top_n（并列按索引升序取恰好 `top_n`）；`n_stocks <= top_n` 分支逐字不变；结果新增 `limitations` 块（11 键，additive）。V3 列行号锚点已回填至当前代码；复权行更正 `from_data_manager` 过时描述（该 API 已于 P-004 删除）。
 
 ### 2.2 外部框架默认值（Qlib / Backtrader 未实测；**VectorBT 已实测**）
 

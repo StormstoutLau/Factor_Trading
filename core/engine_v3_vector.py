@@ -34,6 +34,13 @@
     - 需要风险管理 (止损/保证金)
     - 需要多资产类型 (股票+期货)
     - 需要完整策略回测报告
+
+选股语义 (A-01a):
+    - long-only：只买 signal > 0 的标的；负信号不买。
+    - n_stocks > top_n：在正信号中按 signal 降序取恰好 top_n；并列按股票索引升序。
+    - n_stocks <= top_n：选全部正信号（与旧版一致）。
+    - buyable 掩码在选股后应用；过滤后不补位。
+    - 结果 limitations 块携带同日收盘 / 单一费率 / 无整手 / 无现金守卫 / 掩码状态。
 """
 
 from __future__ import annotations
@@ -68,6 +75,16 @@ from core.data_v3 import DataLoaderV3
 from core.metrics import METRICS_METHOD
 
 logger = logging.getLogger(__name__)
+
+# A-01a 结果限制块：模块级常量（单一真相源）
+V3_LIMITATION_SCHEMA_VERSION: str = "1.0"
+V3_SELECTION_RULE: str = "long_only_signal_desc_top_n"
+V3_TIE_BREAK: str = "signal_desc_index_asc"
+V3_EXECUTION_TIMING: str = "same_close"
+V3_SIGNAL_TIMING: str = "same_close"
+V3_COST_MODEL: str = "flat_rate"
+V3_LOT_ROUNDING: bool = False
+V3_CASH_GUARD: bool = False
 
 
 # ============================================================
@@ -108,16 +125,47 @@ def _rebalance_kernel(
     # 处理 NaN
     signal_clean = np.nan_to_num(signal, nan=0.0)
 
-    # 选择 top_n 股票
+    # 选择 top_n 股票（A-01a: long-only 方向选股）
+    if top_n <= 0:
+        return positions.copy(), cash
+
     if n_stocks <= top_n:
         selected_mask = signal_clean > 0
     else:
-        abs_signal = np.abs(signal_clean)
-        threshold_idx = np.argpartition(abs_signal, -top_n)[-top_n]
-        threshold = abs_signal[threshold_idx]
-        selected_mask = abs_signal >= threshold
+        # work：正信号保留原值，非正信号置 -inf；避免 abs 把负信号选成正腿
+        work = np.zeros(n_stocks, dtype=np.float64)
+        positive_count = 0
+        for i in range(n_stocks):
+            if signal_clean[i] > 0:
+                work[i] = signal_clean[i]
+                positive_count += 1
+            else:
+                work[i] = -np.inf
 
-    # 应用可交易过滤
+        if positive_count == 0:
+            selected_mask = np.zeros(n_stocks, dtype=np.bool_)
+        elif positive_count <= top_n:
+            selected_mask = signal_clean > 0
+        else:
+            threshold_idx = np.argpartition(work, -top_n)[-top_n]
+            threshold = work[threshold_idx]
+            selected_mask = np.zeros(n_stocks, dtype=np.bool_)
+
+            # 先选严格大于阈值者，再按索引升序补齐并列，保证恰好 top_n
+            n_above = 0
+            for i in range(n_stocks):
+                if work[i] > threshold:
+                    selected_mask[i] = True
+                    n_above += 1
+            keep_equal = top_n - n_above
+            for i in range(n_stocks):
+                if keep_equal <= 0:
+                    break
+                if work[i] == threshold:
+                    selected_mask[i] = True
+                    keep_equal -= 1
+
+    # 应用可交易过滤（先选后过滤，不补位）
     selected_mask = selected_mask & buyable_mask
 
     n_selected = np.sum(selected_mask)
@@ -423,6 +471,25 @@ class VectorBacktestEngine:
         # 计算 returns 序列 (用于后续分析)
         returns = np.diff(self._portfolio_value) / self._portfolio_value[:-1]
 
+        dl = self.dl
+        assert dl is not None
+        limitations = {
+            "schema_version": V3_LIMITATION_SCHEMA_VERSION,
+            "purpose": self.purpose,
+            "unsupported_features": list(self.unsupported_features),
+            "selection_rule": V3_SELECTION_RULE,
+            "tie_break": V3_TIE_BREAK,
+            "execution_timing": V3_EXECUTION_TIMING,
+            "signal_timing": V3_SIGNAL_TIMING,
+            "cost_model": V3_COST_MODEL,
+            "lot_rounding": V3_LOT_ROUNDING,
+            "cash_guard": V3_CASH_GUARD,
+            "masks_applied": {
+                "buyable": "buyable" in dl.mask_data,
+                "sellable": "sellable" in dl.mask_data,
+            },
+        }
+
         return {
             "portfolio_value": self._portfolio_value,
             "returns": returns,
@@ -437,6 +504,7 @@ class VectorBacktestEngine:
             "metrics_method": {**METRICS_METHOD, "risk_free_rate": risk_free_rate},
             "final_value": final_value,
             "initial_value": self._portfolio_value[0],
+            "limitations": limitations,
         }
 
     def get_positions(self) -> Optional[np.ndarray]:
