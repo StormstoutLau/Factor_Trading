@@ -14,22 +14,22 @@
 
 | 项 | 值 | 证据 |
 |----|----|------|
-| HEAD | `d95f2a5`（A-01b2 收尾；后续为本次收尾轻批提交） | `git rev-parse HEAD`（E1，2026-12-05 更新） |
-| 分支同步 | `master` 与 `origin/master` 同一提交；远端 SSH；CI run `47487497896` 四 job success | `git rev-parse HEAD origin/master`（E1） |
-| 工作区（本批开始前） | 干净（无已跟踪修改、无未跟踪文件） | `git status --short` 空输出（E1） |
+| HEAD | `e78e581`（A-01b2 收尾轻批；A-01b3 尚未提交） | `git rev-parse HEAD`（E1，2026-12-05 更新） |
+| 分支同步 | `master` 与 `origin/master` 同一提交 `e78e581`；A-01b3 为本地未提交改动 | `git rev-parse HEAD origin/master`（E1） |
+| 工作区（A-01b3 实施中） | 10 个文件修改 + 5 个新文件（4 文档 + 1 测试），未提交 | `git status --short`（E1） |
 
 ### 1.2 测试状态
 
-> **2026-12-05 终态基线（A-01b2 收尾轻批实测）**: 全量 **1747 passed + 1 skipped**（165.77s）/ collect **1748** / black **351 unchanged** / mypy **167 files 0 errors** / lint-imports 3 kept / `uv lock --check` exit 0 / **169 个测试文件** / golden **22 用例（7 个 JSON 夹具）零重录** / CI run `47487497896` 四 job（`test (3.11)` / `test (3.12)` / `lock-check` / `arch-check`）全绿。
+> **2026-12-05 终态基线（A-01b3 实测，未提交）**: 全量 **1775 passed + 1 skipped**（166.21s）/ collect **1776** / black **352 unchanged** / mypy **167 files 0 errors** / lint-imports 3 kept / `uv lock --check` exit 0 / **170 个测试文件** / `-k golden` **24**（22 基线 + 2 子串，`tests/golden/` 零 diff）/ `-k a01b` **78** / `NUMBA_DISABLE_JIT` **58 passed** / `verify_p015` **28 断言 + 1 豁免** 全 PASS。CI 待提交后跑。
 >
-> 演进：P-014 收口 635 passed / 71 文件 → A-01a → A-01b1（`-k a01a` 11、`-k a01b` 13）→ A-01b2（collect 1742 → 收尾轻批 1748）。U-001/U-005 已关闭。
+> 演进：P-014 收口 635 passed / 71 文件 → A-01a → A-01b1（`-k a01a` 11、`-k a01b` 13）→ A-01b2（collect 1742 → 收尾轻批 1748）→ A-01b3（collect 1776）。U-001/U-005 已关闭。
 
 | 场景 | 结果 | 证据 |
 |------|------|------|
-| 全量（`MPLBACKEND=Agg`） | `1747 passed, 1 skipped`；1 skip 为 numba 未安装时的模块级 `importorskip`（CI 侧同形） | E1，2026-12-05 |
-| golden | `-k golden` 23 passed（22 基线 + 1 新例名含子串）；`tests/golden/` 零 diff | E1 |
-| `NUMBA_DISABLE_JIT=1` | reference-diff + a01a + a01b = 30 passed | E1 |
-| 远端 CI | run `47487497896`：`arch-check` 51s / `lock-check` 7s / `test (3.11)` 5m50s / `test (3.12)` 3m55s | E1 |
+| 全量（`MPLBACKEND=Agg`） | `1775 passed, 1 skipped`；1 skip 为 numba 未安装时的模块级 `importorskip`（CI 侧同形） | E1，2026-12-05 |
+| golden | `-k golden` 24 passed（22 基线 + 2 例名含子串）；`tests/golden/` 零 diff | E1 |
+| `NUMBA_DISABLE_JIT=1` | reference-diff + a01a + a01b + a01b3 = 58 passed | E1 |
+| 远端 CI | 本批未提交；上一批 `47487497896`（A-01b2）四 job 全绿 | E1 |
 
 > **历史快照（P-014，2026-11-10）**：635 passed / black 172 / mypy 0（36 files）/ 71 测试文件 / golden 7 条 / CI run `42791704254` 三版本各 628 passed + 1 skipped。默认 matplotlib 后端（未设 `MPLBACKEND`）的 Tk 初始化问题见 U-001 历史记录与 [RESEARCH_env_normalization.md](RESEARCH_env_normalization.md) §1.1。
 
@@ -4012,4 +4012,20 @@ L2 两项 + L4 全部落地 → P-011 golden 全局基线 → P-011 统计规范
 - **门禁实测**：collect **1748** / 全量 **1747 passed + 1 skipped**（165.77s）/ `-k a01b2` **37** / `-k a01a` 11 / `-k a01b` **50** / mypy **167·0** / black **351** / NUMBA_DISABLE_JIT **30**；golden 零 diff、生产代码零改动。
 - **口径**：17 个测试函数经参数化展开为 37 项；`-k` 读数随之上移，验收仍以逐例全绿 + 既有零失败为准。
 - **状态**：**收尾轻批完成**——CHECKLIST v1.5；A-01b2 遗留项清零（P3 全处置，1 项判定不成立并留证）。
+
+
+### 3.144 A-01b3 V3 成交价 `execution_price="open"`（opt-in，2026-12-05）
+
+- **触发**：用户「执行A-01b3」；沿用 `SPEC_PROCESS` v1.7.3 十步。
+- **范围**：生产 3 文件（[engine_v3_vector.py](core/engine_v3_vector.py) / [_spec.py](scripts/external_benchmark/_spec.py) / [export_case.py](scripts/external_benchmark/export_case.py)）+ 测试 4 文件（新增 [test_a01b3](tests/test_a01b3_v3_execution_price.py)，改 a01a/a01b/a01b2 的 schema 断言）+ 四文档（RESEARCH / DESIGN / IMPL / CHECKLIST）。
+- **语义**：
+  - `execution_price ∈ {"close","open"}`，默认 `"close"`；`"open"` 时再平衡日 i 用 `open[i]` 撮合与计费，估值仍用 `close[i]` 盯市（与 vectorbt / V2 语义对齐）。
+  - 校验顺序：先 `isinstance(str)` → 枚举 → `open` 需 `signal_lag>=1`；`signal_lag=0 + open` 属前视，直接 `ValueError`；`setup()` 检查 `dl.price_data["open"]` 存在。
+  - 内核 `_rebalance_kernel` / `_trade_cost` / `ref_rebalance_kernel` **零改动**（`prices` 已是入参），既有调用点零迁移。
+- **声明**：`limitations` schema **1.3**（恰 15 键）；`execution_timing` 改为相对信号 bar 的二维派生——close/0=`same_close`、close/1=`next_close`（**默认声明由旧 `same_close` 更正**，数值不变）、close/≥2=`lagged_close`、open/1=`next_open`、open/≥2=`lagged_open`、open/0 拒绝。
+- **P-015**：`SPEC_VERSION="1.3"`、`CaseSpec.execution_price="close"`、`write_meta`/`load_meta` 读写；`load_meta` 先版本校验（1.2→`ValueError`），再对非 close 抛 `NotImplementedError`；`_simulate` 同款 fail-fast；`export_case` 透传。B1-B5 重导出 + vbt 重跑，读数不变。
+- **TDD 证据**：S1 新文件 **27 failed / 1 passed**（T-16 默认零漂移先绿）、既有三文件 **4 failed / 54 passed**；S2a（C1-C3）t09/t10/t13 **8 passed**；S2b+C7 后全绿。
+- **门禁实测**：collect **1776**（1748 + 28）/ 全量 **1775 passed + 1 skipped**（166.21s）/ `-k a01b` **78** / `-k golden` **24** / mypy **167 files 0** / black **352** / lint-imports **3 kept / 0 broken** / `uv lock --check` exit 0 / `NUMBA_DISABLE_JIT` **58 passed** / `verify_p015` **28 断言 + 1 豁免** 全 PASS。
+- **零漂移**：golden 零重录；P-015 §2 逐行一致（`SECTION2_ROWS_IDENTICAL`）；cross-engine 5 例含在全量中通过。
+- **状态**：十步完成，**未提交**（等用户指令）；CHECKLIST 全部 ✅，残留 0 P1/0 P2。
 

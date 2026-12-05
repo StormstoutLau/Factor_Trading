@@ -45,6 +45,8 @@
 > **A-01b1 变更注（2026-12-04）**：V3 默认 `signal_lag=1`（再平衡日 i 用 `signal[i-1]`、`close[i]` 成交；`i-lag<0` 不调仓；`signal_lag=0` 为 opt-out）；默认 `mask_policy="reject"`（`buyable`/`sellable` 任一缺失即 `ValueError`，`"allow_missing"` 为逃生口）。`limitations` 升 schema **1.1**（12 键，新增 `signal_lag` 与 `masks_applied.policy`；`signal_timing` 随 lag 取 `same_close`/`lagged_close`）。P-015 规格同步升级（`SPEC_VERSION=1.1`、`CaseSpec.signal_lag=1`、B4 选股翻转日改至 i=4）。
 >
 > **A-01b2 变更注（2026-12-05）**：V3 新增三项 opt-in 账务语义，**默认全部保持现状**：`cash_guard=False`（True 时只缩买入，使扣费后 `new_cash >= 0`，卖出不缩；二分 20 次）、`lot_rounding=False` + `lot_size=100`（True 时多头目标/买入增量 `floor` 到整手）、`cost_model="flat_rate"`（`"components"` 时五字段逐股票计费）。`limitations` 升 schema **1.2**（14 键：新增 `lot_size`、`cost_components`；`cash_guard`/`lot_rounding`/`cost_model` 由模块常量改为运行时值）。与 V2 的结构差异（DESIGN §3.5 三条）：不含期货专用 `exchange_fee`、新增过户费、印花税默认 0.05%（V2 为 0.1%）。P-015 规格升 `SPEC_VERSION=1.2`（`CaseSpec` +9 字段；启用新语义时 `NotImplementedError`），B1-B5 读数不变。
+>
+> **A-01b3 变更注（2026-12-05）**：V3 新增 opt-in `execution_price`（默认 `"close"` 保持现状；`"open"` 时再平衡日 i 用 `open[i]` 撮合与计费，估值仍用 `close[i]` 盯市）。`"open"` 要求 `signal_lag>=1` 且 DataLoader 提供 open，`signal_lag=0 + open` 属前视直接拒绝。`limitations` 升 schema **1.3**（15 键：新增 `execution_price`；`execution_timing` 改为相对信号 bar 的派生值——close/0=`same_close`、close/1=`next_close`（**默认声明由旧的 `same_close` 更正**，数值不变）、close/≥2=`lagged_close`、open/1=`next_open`、open/≥2=`lagged_open`）。V2 的 `execution_price_type` 默认 `OPEN` 且含 VWAP/CUSTOM，V3 只支持 `close`/`open`，跨引擎映射时须注意词表差异。P-015 规格升 `SPEC_VERSION=1.3`（`CaseSpec` +`execution_price="close"`；非 close 全链 fail-fast），B1-B5 读数不变。
 
 ### 2.2 外部框架默认值（Qlib / Backtrader 未实测；**VectorBT 已实测**）
 
@@ -70,7 +72,7 @@
 |--------|----------|------|
 | 0.985 现金缓冲 | `V2_qty ≈ 0.985 × V3_qty` | `(1 − 0.985) × w × TV / P` |
 | 整手取整 | `floor(·/100) × 100` | 至多 99 股 / 标的 |
-| 成交时点（V2 T+1 开盘 vs V3 信号次日收盘） | 常量价假设下**无差异**；价格变动下差异 = `qty × (open[T+1] − close[T+1])`（V3 默认 `signal_lag=1`；`signal_lag=0` 时退化为同日收盘） | 逐日可算 |
+| 成交时点（V2 T+1 开盘 vs V3 默认信号次日收盘） | 常量价假设下**无差异**；价格变动下差异 = `qty × (open[T+1] − close[T+1])`（V3 默认 `signal_lag=1`；`signal_lag=0` 时退化为同日收盘） | 逐日可算；V3 可用 `execution_price="open"` 将时点对齐 V2，此时残差只剩缓冲/整手 |
 
 费用差异与此正交：V2 有佣金下限与印花税单边，V3 只有对称 `cost_rate`；对拍时必须把 V2 的四项设为 0、V3 的 `cost_rate=0`，否则残差混合了两个概念。
 

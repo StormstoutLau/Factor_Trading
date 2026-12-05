@@ -50,6 +50,7 @@ def export(case: str, out_dir: Path) -> None:
             "rebalance_freq": spec.reb_freq,
             "cost_rate": spec.cost_rate,
             "signal_lag": spec.signal_lag,
+            "execution_price": spec.execution_price,
             "cash_guard": spec.cash_guard,
             "lot_rounding": spec.lot_rounding,
             "lot_size": spec.lot_size,

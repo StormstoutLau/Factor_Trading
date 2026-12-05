@@ -40,22 +40,32 @@
     - n_stocks > top_n：在正信号中按 signal 降序取恰好 top_n；并列按股票索引升序。
     - n_stocks <= top_n：选全部正信号（与旧版一致）。
     - buyable 掩码在选股后应用；过滤后不补位。
-    - 结果 limitations 块携带同日收盘 / 单一费率 / 无整手 / 无现金守卫 / 掩码状态。
+    - 结果 limitations 块携带成交价/时点（默认 next_close）/ 单一费率 / 无整手 /
+      无现金守卫 / 掩码状态。
 
 时点与掩码 (A-01b1):
     - signal_lag 默认 1：再平衡日 i 用 signal[i-1] 决策、close[i] 成交；i-lag<0 不调仓。
     - signal_lag=0 复现 A-01a 的同 bar 行为。
     - mask_policy 默认 "reject"：buyable/sellable 任一缺失即 ValueError。
     - mask_policy="allow_missing"：全 True + 一次性 warning（旧行为逃生口）。
-    - limitations schema 1.1 携带 signal_lag / signal_timing / masks_applied.policy。
+    - limitations schema 1.3 携带 signal_lag / signal_timing / masks_applied.policy。
 
 账务与成本 (A-01b2):
     - cash_guard 默认 False：True 时只缩买入，使扣费后现金 >= 0；卖出不缩。
     - lot_rounding 默认 False；True 时多头目标与买入增量按 lot_size 向下取整。
     - cost_model 默认 "flat_rate"；"components" 时按佣金（含每笔下限）+
       印花税（卖出单边）+ 过户费（双边）+ 滑点（双边）逐股票计费。
-    - limitations schema 1.2 携带 cash_guard / lot_rounding / lot_size /
+    - limitations schema 1.3 携带 cash_guard / lot_rounding / lot_size /
       cost_model / cost_components（运行时值，非模块常量）。
+
+成交价 (A-01b3):
+    - execution_price 默认 "close"：再平衡日 i 用 close[i] 撮合与计费。
+    - execution_price="open"：用 open[i] 撮合与计费（信号仍来自 i-signal_lag）。
+      要求 signal_lag>=1 且 DataLoaderV3 提供 open；否则 ValueError。
+    - 估值始终用 close[i] 盯市（pv = cash + Σpos×close）。
+    - limitations schema 1.3 携带 execution_price；execution_timing 由
+      (execution_price, signal_lag) 派生：close/0=same_close, close/1=next_close,
+      close/≥2=lagged_close, open/1=next_open, open/≥2=lagged_open。
 """
 
 from __future__ import annotations
@@ -91,11 +101,10 @@ from core.metrics import METRICS_METHOD
 
 logger = logging.getLogger(__name__)
 
-# A-01a/A-01b1/A-01b2 结果限制块：模块级常量（单一真相源）
-V3_LIMITATION_SCHEMA_VERSION: str = "1.2"
+# A-01a/A-01b1/A-01b2/A-01b3 结果限制块：模块级常量（单一真相源）
+V3_LIMITATION_SCHEMA_VERSION: str = "1.3"
 V3_SELECTION_RULE: str = "long_only_signal_desc_top_n"
 V3_TIE_BREAK: str = "signal_desc_index_asc"
-V3_EXECUTION_TIMING: str = "same_close"
 V3_SIGNAL_TIMING: str = "same_close"
 V3_SIGNAL_TIMING_LAGGED: str = "lagged_close"
 V3_COST_MODEL: str = "flat_rate"
@@ -103,6 +112,29 @@ V3_COST_MODEL_COMPONENTS: str = "components"
 V3_LOT_ROUNDING: bool = False
 V3_CASH_GUARD: bool = False
 V3_DEFAULT_LOT_SIZE: int = 100
+# A-01b3：成交价（默认 close）与时点词表
+V3_EXECUTION_PRICE_CLOSE: str = "close"
+V3_EXECUTION_PRICE_OPEN: str = "open"
+V3_EXECUTION_TIMING_SAME_CLOSE: str = "same_close"
+V3_EXECUTION_TIMING_NEXT_CLOSE: str = "next_close"
+V3_EXECUTION_TIMING_LAGGED_CLOSE: str = "lagged_close"
+V3_EXECUTION_TIMING_NEXT_OPEN: str = "next_open"
+V3_EXECUTION_TIMING_LAGGED_OPEN: str = "lagged_open"
+
+
+def _execution_timing(execution_price: str, signal_lag: int) -> str:
+    """A-01b3：由成交价与信号滞后派生执行时点（相对信号 bar）。"""
+    if execution_price == V3_EXECUTION_PRICE_OPEN:
+        if signal_lag == 0:
+            raise ValueError("execution_price='open' 不允许 signal_lag=0（前视）")
+        if signal_lag == 1:
+            return V3_EXECUTION_TIMING_NEXT_OPEN
+        return V3_EXECUTION_TIMING_LAGGED_OPEN
+    if signal_lag == 0:
+        return V3_EXECUTION_TIMING_SAME_CLOSE
+    if signal_lag == 1:
+        return V3_EXECUTION_TIMING_NEXT_CLOSE
+    return V3_EXECUTION_TIMING_LAGGED_CLOSE
 
 
 # ============================================================
@@ -469,6 +501,22 @@ class VectorBacktestEngine:
             raise ValueError(f"signal_lag 必须为非负整数，当前为 {signal_lag!r}")
         self._signal_lag = int(signal_lag)
 
+        # A-01b3：成交价（默认 close；open 需 lag>=1，避免同日收盘信号在开盘成交的前视）
+        execution_price = self.cfg.get("execution_price", V3_EXECUTION_PRICE_CLOSE)
+        if not isinstance(execution_price, str) or execution_price not in {
+            V3_EXECUTION_PRICE_CLOSE,
+            V3_EXECUTION_PRICE_OPEN,
+        }:
+            raise ValueError(
+                "execution_price 必须为 'close' 或 'open'，" f"当前为 {execution_price!r}"
+            )
+        if execution_price == V3_EXECUTION_PRICE_OPEN and self._signal_lag == 0:
+            raise ValueError(
+                "execution_price='open' 需要 signal_lag>=1；"
+                "signal_lag=0 会用当日收盘信号在当日开盘成交（前视）"
+            )
+        self._execution_price = execution_price
+
         mask_policy = self.cfg.get("mask_policy", "reject")
         if mask_policy not in {"reject", "allow_missing"}:
             raise ValueError(
@@ -557,6 +605,13 @@ class VectorBacktestEngine:
         logger.info("设置 VectorBacktestEngine...")
 
         self.dl = data_loader
+
+        # A-01b3：open 成交需要 open 价格列，缺失即 fail-fast
+        if self._execution_price == V3_EXECUTION_PRICE_OPEN and "open" not in self.dl.price_data:
+            raise ValueError(
+                "execution_price='open' 需要 DataLoaderV3 提供 open 价格；"
+                "请传入 open=... 或改回 execution_price='close'"
+            )
 
         # 初始化仓位和现金
         n_dates, n_stocks = self.dl.n_dates, self.dl.n_stocks
@@ -701,8 +756,9 @@ class VectorBacktestEngine:
             else np.ones(n_stocks, dtype=bool)
         )
 
-        # 获取价格
-        prices = dl.price_data["close"][date_idx].astype(np.float64)
+        # 获取价格（A-01b3：成交价列由配置决定；估值仍用 close）
+        price_key = "open" if self._execution_price == V3_EXECUTION_PRICE_OPEN else "close"
+        prices = dl.price_data[price_key][date_idx].astype(np.float64)
 
         # 前一日组合价值
         last_pv = pv[date_idx - 1] if date_idx > 0 else cash[date_idx]
@@ -754,7 +810,8 @@ class VectorBacktestEngine:
             "unsupported_features": list(self.unsupported_features),
             "selection_rule": V3_SELECTION_RULE,
             "tie_break": V3_TIE_BREAK,
-            "execution_timing": V3_EXECUTION_TIMING,
+            "execution_timing": _execution_timing(self._execution_price, self._signal_lag),
+            "execution_price": self._execution_price,
             "signal_timing": (
                 V3_SIGNAL_TIMING if self._signal_lag == 0 else V3_SIGNAL_TIMING_LAGGED
             ),

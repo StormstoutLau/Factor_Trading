@@ -5,7 +5,9 @@
 top_n（[DESIGN_a_01a](../../docs/DESIGN_a_01a_v3_screening_semantics.md) §4）。A-01b1 起
 `signal_lag=1`（[DESIGN_a_01b](../../docs/DESIGN_a_01b_v3_execution_semantics.md) §3.5），
 再平衡日 `i` 用 `factor[i-lag]` 决策、`close[i]` 成交。两侧引擎各自对规格断言；
-规格之间的差异写成恒等式（DESIGN D3，不互比两侧输出）。
+规格之间的差异写成恒等式（DESIGN D3，不互比两侧输出）。A-01b3 起 `CaseSpec`
+声明 `execution_price`；本规格仅支持 `"close"`，非 close 在 `_simulate`/`load_meta`
+fail-fast。
 
 案例数据全部确定性构造（无随机数），保证可重放（E1）。
 """
@@ -20,7 +22,7 @@ import numpy as np
 import pandas as pd
 
 INIT_CASH = 10_000_000.0
-SPEC_VERSION = "1.2"
+SPEC_VERSION = "1.3"
 RTOL = 1e-12
 MONEY_ATOL = 1e-6
 
@@ -38,6 +40,7 @@ class CaseSpec:
     reb_freq: int = 1
     top_n: int = 2
     signal_lag: int = 1  # A-01b1：再平衡日 i 用 factor[i-lag]
+    execution_price: str = "close"  # A-01b3：规格仅支持 close（非 close fail-fast）
     # A-01b2：账务口径（默认保持 V3 现状；仅声明，_simulate 对非默认值 fail-fast）
     cash_guard: bool = False
     lot_rounding: bool = False
@@ -144,9 +147,14 @@ def _simulate(close: np.ndarray, factor: np.ndarray, spec: CaseSpec, size_on: st
     size_on="last_pv"     → V3 内核语义：目标值 = 前一日组合价值 / n_sel（:128）
     size_on="current_nav" → vectorbt targetpercent 语义：目标值 = 当日盯市值 / n_sel
     """
-    if spec.cash_guard or spec.lot_rounding or spec.cost_model != "flat_rate":
+    if (
+        spec.cash_guard
+        or spec.lot_rounding
+        or spec.cost_model != "flat_rate"
+        or spec.execution_price != "close"
+    ):
         raise NotImplementedError(
-            "P-015 规格仅覆盖默认账务口径（flat/no-lot/no-guard）；"
+            "P-015 规格仅覆盖默认账务/成交价口径（flat/no-lot/no-guard/close）；"
             "启用新语义需扩展 _simulate 与 verify_p015 断言"
         )
     t, n = close.shape
@@ -244,6 +252,7 @@ def write_meta(
         "reb_freq": spec.reb_freq,
         "top_n": spec.top_n,
         "signal_lag": spec.signal_lag,
+        "execution_price": spec.execution_price,
         "cash_guard": spec.cash_guard,
         "lot_rounding": spec.lot_rounding,
         "lot_size": spec.lot_size,
@@ -271,6 +280,9 @@ def load_meta(case_dir: Path) -> tuple[CaseSpec, dict]:
     raw = json.loads((case_dir / "meta.json").read_text(encoding="utf-8"))
     if raw.get("spec_version") != SPEC_VERSION:
         raise ValueError(f"spec_version 不匹配: {raw.get('spec_version')} != {SPEC_VERSION}")
+    execution_price = raw.get("execution_price", "close")
+    if execution_price != "close":
+        raise NotImplementedError("P-015 规格仅支持 execution_price='close'")
     spec = CaseSpec(
         case=raw["case"],
         layer=raw["layer"],
@@ -280,6 +292,7 @@ def load_meta(case_dir: Path) -> tuple[CaseSpec, dict]:
         reb_freq=raw["reb_freq"],
         top_n=raw["top_n"],
         signal_lag=raw.get("signal_lag", 1),
+        execution_price=execution_price,
         cash_guard=raw.get("cash_guard", False),
         lot_rounding=raw.get("lot_rounding", False),
         lot_size=raw.get("lot_size", 100),

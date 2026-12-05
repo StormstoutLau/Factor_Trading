@@ -1,7 +1,7 @@
 """A-01b2 V3 账务与成本边界回归（T-A01b2-01..16）。
 
 覆盖：现金守卫（只缩买入）、100 股整手、成本成分（佣金下限/印花税单边/过户费/滑点）、
-limitations schema 1.2（14 键）、P-015 规格 1.2、内核↔参考实现 18 参数一致。
+limitations schema 1.3（15 键）、P-015 规格 1.3、内核↔参考实现 18 参数一致。
 """
 
 from __future__ import annotations
@@ -38,6 +38,7 @@ LIMITATION_KEYS = {
     "selection_rule",
     "tie_break",
     "execution_timing",
+    "execution_price",
     "signal_timing",
     "signal_lag",
     "cost_model",
@@ -286,13 +287,13 @@ def test_t10_golden_g5_final_value_unchanged():
 # ---------------------------------------------------------------- T11-T12 limitations
 
 
-def test_t11_limitations_schema_1_2():
+def test_t11_limitations_schema_1_3():
     close, factor = _frames(3, 2)
     _, results = _run(close, factor, top_n=2, cost_rate=0.001)
     limitations = results["limitations"]
 
     assert set(limitations) == LIMITATION_KEYS
-    assert limitations["schema_version"] == "1.2"
+    assert limitations["schema_version"] == "1.3"
     assert limitations["cost_model"] == "flat_rate"
     assert limitations["cost_components"] == {"mode": "flat_rate", "rate": 0.001}
     assert limitations["lot_size"] == 100
@@ -351,7 +352,7 @@ def test_t13_cash_guard_with_lot_rounding():
 
 
 def test_t14_spec_defaults_and_version():
-    assert SPEC_VERSION == "1.2"
+    assert SPEC_VERSION == "1.3"
 
     for case in ("B1", "B2", "B3", "B4", "B5"):
         spec = get_case(case)

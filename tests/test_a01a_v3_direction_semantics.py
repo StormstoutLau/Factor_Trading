@@ -23,6 +23,7 @@ LIMITATION_KEYS = {
     "selection_rule",
     "tie_break",
     "execution_timing",
+    "execution_price",
     "signal_timing",
     "signal_lag",
     "cost_model",
@@ -153,13 +154,13 @@ def test_t04_limitations_schema_no_masks():
     engine, results = _run_engine([row, row, row], top_n=2, mask_policy="allow_missing")
     limitations = results["limitations"]
     assert set(limitations) == LIMITATION_KEYS
-    assert limitations["schema_version"] == "1.2"
+    assert limitations["schema_version"] == "1.3"
     assert limitations["purpose"] == engine.purpose
     assert limitations["unsupported_features"] == engine.unsupported_features
     assert limitations["unsupported_features"] is not engine.unsupported_features
     assert limitations["selection_rule"] == "long_only_signal_desc_top_n"
     assert limitations["tie_break"] == "signal_desc_index_asc"
-    assert limitations["execution_timing"] == "same_close"
+    assert limitations["execution_timing"] == "next_close"
     assert limitations["signal_timing"] == "lagged_close"
     assert limitations["signal_lag"] == 1
     assert limitations["cost_model"] == "flat_rate"
