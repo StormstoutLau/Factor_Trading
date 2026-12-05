@@ -26,7 +26,9 @@ LIMITATION_KEYS = {
     "signal_timing",
     "signal_lag",
     "cost_model",
+    "cost_components",
     "lot_rounding",
+    "lot_size",
     "cash_guard",
     "masks_applied",
 }
@@ -39,6 +41,9 @@ METRICS_METHOD_KEYS = {
     "sharpe_ratio",
     "max_drawdown",
 }
+
+# A-01b2：默认账务参数（guard/lot_size/lot_rounding/model/五费率）
+DEFAULT_COST_ARGS = (False, 100, False, 0, 0.0003, 5.0, 0.0005, 0.00001, 0.001)
 
 
 def _kernel_positions(
@@ -63,6 +68,7 @@ def _kernel_positions(
         np.ones(n_stocks, dtype=bool),
         top_n,
         0.0,
+        *DEFAULT_COST_ARGS,
     )
     return new_positions
 
@@ -80,6 +86,7 @@ def _ref_positions(signal: np.ndarray, top_n: int) -> np.ndarray:
         np.ones(n_stocks, dtype=bool),
         top_n,
         0.0,
+        *DEFAULT_COST_ARGS,
     )
     return new_positions
 
@@ -146,7 +153,7 @@ def test_t04_limitations_schema_no_masks():
     engine, results = _run_engine([row, row, row], top_n=2, mask_policy="allow_missing")
     limitations = results["limitations"]
     assert set(limitations) == LIMITATION_KEYS
-    assert limitations["schema_version"] == "1.1"
+    assert limitations["schema_version"] == "1.2"
     assert limitations["purpose"] == engine.purpose
     assert limitations["unsupported_features"] == engine.unsupported_features
     assert limitations["unsupported_features"] is not engine.unsupported_features
@@ -156,7 +163,9 @@ def test_t04_limitations_schema_no_masks():
     assert limitations["signal_timing"] == "lagged_close"
     assert limitations["signal_lag"] == 1
     assert limitations["cost_model"] == "flat_rate"
+    assert limitations["cost_components"] == {"mode": "flat_rate", "rate": 0.0}
     assert limitations["lot_rounding"] is False
+    assert limitations["lot_size"] == 100
     assert limitations["cash_guard"] is False
     assert limitations["masks_applied"] == {
         "buyable": False,
@@ -221,6 +230,7 @@ def test_t07_top_n_nonpositive_holds_existing():
         np.ones(4, dtype=bool),
         0,
         0.0,
+        *DEFAULT_COST_ARGS,
     )
     assert new_cash == 100.0
 

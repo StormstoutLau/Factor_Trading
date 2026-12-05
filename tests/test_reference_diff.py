@@ -119,6 +119,16 @@ def _run_kernel(case, kernel):
         case["sellable"],
         case["top_n"],
         case["cost_rate"],
+        # A-01b2：默认账务参数（guard/lot_size/lot_rounding/model/五费率）
+        False,
+        100,
+        False,
+        0,
+        0.0003,
+        5.0,
+        0.0005,
+        0.00001,
+        0.001,
     )
 
 

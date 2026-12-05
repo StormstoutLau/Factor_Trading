@@ -48,6 +48,14 @@
     - mask_policy 默认 "reject"：buyable/sellable 任一缺失即 ValueError。
     - mask_policy="allow_missing"：全 True + 一次性 warning（旧行为逃生口）。
     - limitations schema 1.1 携带 signal_lag / signal_timing / masks_applied.policy。
+
+账务与成本 (A-01b2):
+    - cash_guard 默认 False：True 时只缩买入，使扣费后现金 >= 0；卖出不缩。
+    - lot_rounding 默认 False；True 时多头目标与买入增量按 lot_size 向下取整。
+    - cost_model 默认 "flat_rate"；"components" 时按佣金（含每笔下限）+
+      印花税（卖出单边）+ 过户费（双边）+ 滑点（双边）逐股票计费。
+    - limitations schema 1.2 携带 cash_guard / lot_rounding / lot_size /
+      cost_model / cost_components（运行时值，非模块常量）。
 """
 
 from __future__ import annotations
@@ -83,21 +91,59 @@ from core.metrics import METRICS_METHOD
 
 logger = logging.getLogger(__name__)
 
-# A-01a/A-01b1 结果限制块：模块级常量（单一真相源）
-V3_LIMITATION_SCHEMA_VERSION: str = "1.1"
+# A-01a/A-01b1/A-01b2 结果限制块：模块级常量（单一真相源）
+V3_LIMITATION_SCHEMA_VERSION: str = "1.2"
 V3_SELECTION_RULE: str = "long_only_signal_desc_top_n"
 V3_TIE_BREAK: str = "signal_desc_index_asc"
 V3_EXECUTION_TIMING: str = "same_close"
 V3_SIGNAL_TIMING: str = "same_close"
 V3_SIGNAL_TIMING_LAGGED: str = "lagged_close"
 V3_COST_MODEL: str = "flat_rate"
+V3_COST_MODEL_COMPONENTS: str = "components"
 V3_LOT_ROUNDING: bool = False
 V3_CASH_GUARD: bool = False
+V3_DEFAULT_LOT_SIZE: int = 100
 
 
 # ============================================================
 # Numba JIT 内核函数
 # ============================================================
+
+
+@njit
+def _trade_cost(
+    trade_positions: np.ndarray,
+    prices: np.ndarray,
+    cost_model_code: int,
+    cost_rate: float,
+    commission_rate: float,
+    commission_min: float,
+    stamp_tax_rate: float,
+    transfer_fee_rate: float,
+    slippage_pct: float,
+) -> float:
+    """逐股票交易成本。
+
+    cost_model_code=0：flat_rate，``Σ |Δqty| × price × cost_rate``（与 A-01b1 同序）。
+    cost_model_code=1：components，佣金（含每笔下限）+ 过户费 + 滑点 + 卖出印花税。
+    """
+    total = 0.0
+    for i in range(len(trade_positions)):
+        amount = abs(trade_positions[i]) * prices[i]
+        if amount == 0.0:
+            continue
+        if cost_model_code == 0:
+            total += amount * cost_rate
+        else:
+            commission = amount * commission_rate
+            if commission < commission_min:
+                commission = commission_min
+            total += commission
+            total += amount * transfer_fee_rate
+            total += amount * slippage_pct
+            if trade_positions[i] < 0.0:
+                total += amount * stamp_tax_rate
+    return total
 
 
 @njit
@@ -111,6 +157,15 @@ def _rebalance_kernel(
     sellable_mask: np.ndarray,
     top_n: int,
     cost_rate: float,
+    cash_guard: bool,
+    lot_size: int,
+    lot_rounding: bool,
+    cost_model_code: int,
+    commission_rate: float,
+    commission_min: float,
+    stamp_tax_rate: float,
+    transfer_fee_rate: float,
+    slippage_pct: float,
 ):
     """@njit 编译的再平衡计算内核
 
@@ -124,6 +179,12 @@ def _rebalance_kernel(
         sellable_mask: 可卖出掩码 (1D bool, n_stocks)
         top_n: 持仓数量
         cost_rate: 交易费率
+        cash_guard: 是否只缩买入以保证扣费后现金 >= 0
+        lot_size: 整手股数
+        lot_rounding: 是否对多头目标/买入增量按 lot_size 向下取整
+        cost_model_code: 0=flat_rate，1=components
+        commission_rate / commission_min / stamp_tax_rate /
+            transfer_fee_rate / slippage_pct: 成分成本参数
 
     Returns:
         (new_positions, new_cash)
@@ -195,16 +256,109 @@ def _rebalance_kernel(
         if (not sellable_mask[i]) and positions[i] > 0:
             target_positions[i] = 0.0
 
-    # 计算交易
-    trade_positions = target_positions - positions
+    # A-01b2：目标整手（仅多头；卖出零股不受限）
+    if lot_rounding:
+        for i in range(n_stocks):
+            if target_positions[i] > 0.0:
+                target_positions[i] = np.floor(target_positions[i] / lot_size) * lot_size
 
-    # 计算交易成本
-    trade_costs = 0.0
-    for i in range(n_stocks):
-        trade_costs += abs(trade_positions[i]) * prices[i] * cost_rate
+    # A-01b2：现金守卫（只缩买入；卖出不缩）
+    if cash_guard:
+        buy = np.zeros(n_stocks, dtype=np.float64)
+        sell = np.zeros(n_stocks, dtype=np.float64)
+        for i in range(n_stocks):
+            delta = target_positions[i] - positions[i]
+            if delta > 0.0:
+                buy[i] = delta
+            elif delta < 0.0:
+                sell[i] = -delta
 
-    # 更新仓位和现金
-    new_cash = cash - np.sum(trade_positions * prices) - trade_costs
+        trial = np.empty(n_stocks, dtype=np.float64)
+
+        # scale=1 试算
+        for i in range(n_stocks):
+            b = buy[i]
+            if lot_rounding:
+                b = np.floor(b / lot_size) * lot_size
+            trial[i] = positions[i] + b - sell[i]
+        trial_cost = _trade_cost(
+            trial - positions,
+            prices,
+            cost_model_code,
+            cost_rate,
+            commission_rate,
+            commission_min,
+            stamp_tax_rate,
+            transfer_fee_rate,
+            slippage_pct,
+        )
+        trial_cash = cash - np.sum((trial - positions) * prices) - trial_cost
+
+        if trial_cash < 0.0:
+            lo = 0.0
+            hi = 1.0
+            for _ in range(20):
+                mid = 0.5 * (lo + hi)
+                for i in range(n_stocks):
+                    b = buy[i] * mid
+                    if lot_rounding:
+                        b = np.floor(b / lot_size) * lot_size
+                    trial[i] = positions[i] + b - sell[i]
+                mid_cost = _trade_cost(
+                    trial - positions,
+                    prices,
+                    cost_model_code,
+                    cost_rate,
+                    commission_rate,
+                    commission_min,
+                    stamp_tax_rate,
+                    transfer_fee_rate,
+                    slippage_pct,
+                )
+                mid_cash = cash - np.sum((trial - positions) * prices) - mid_cost
+                if mid_cash < 0.0:
+                    hi = mid
+                else:
+                    lo = mid
+
+            for i in range(n_stocks):
+                b = buy[i] * lo
+                if lot_rounding:
+                    b = np.floor(b / lot_size) * lot_size
+                trial[i] = positions[i] + b - sell[i]
+            target_positions = trial
+            new_cash = (
+                cash
+                - np.sum((trial - positions) * prices)
+                - _trade_cost(
+                    trial - positions,
+                    prices,
+                    cost_model_code,
+                    cost_rate,
+                    commission_rate,
+                    commission_min,
+                    stamp_tax_rate,
+                    transfer_fee_rate,
+                    slippage_pct,
+                )
+            )
+        else:
+            target_positions = trial
+            new_cash = trial_cash
+    else:
+        trade_positions = target_positions - positions
+        trade_costs = _trade_cost(
+            trade_positions,
+            prices,
+            cost_model_code,
+            cost_rate,
+            commission_rate,
+            commission_min,
+            stamp_tax_rate,
+            transfer_fee_rate,
+            slippage_pct,
+        )
+        new_cash = cash - np.sum(trade_positions * prices) - trade_costs
 
     return target_positions, new_cash
 
@@ -322,6 +476,63 @@ class VectorBacktestEngine:
             )
         self._mask_policy = mask_policy
         self._mask_warning_emitted = False
+
+        # A-01b2：账务与成本配置（默认全部关闭）
+        cash_guard = self.cfg.get("cash_guard", V3_CASH_GUARD)
+        if not isinstance(cash_guard, bool):
+            raise ValueError(f"cash_guard 必须为 bool，当前为 {cash_guard!r}")
+        self._cash_guard = cash_guard
+
+        lot_rounding = self.cfg.get("lot_rounding", V3_LOT_ROUNDING)
+        if not isinstance(lot_rounding, bool):
+            raise ValueError(f"lot_rounding 必须为 bool，当前为 {lot_rounding!r}")
+        self._lot_rounding = lot_rounding
+
+        lot_size = self.cfg.get("lot_size", V3_DEFAULT_LOT_SIZE)
+        if (
+            isinstance(lot_size, bool)
+            or not isinstance(lot_size, (int, np.integer))
+            or int(lot_size) < 1
+        ):
+            raise ValueError(f"lot_size 必须为正整数，当前为 {lot_size!r}")
+        self._lot_size = int(lot_size)
+
+        cost_model = self.cfg.get("cost_model", V3_COST_MODEL)
+        if cost_model not in {V3_COST_MODEL, V3_COST_MODEL_COMPONENTS}:
+            raise ValueError(
+                "cost_model 必须为 'flat_rate' 或 'components'，" f"当前为 {cost_model!r}"
+            )
+        self._cost_model = cost_model
+        self._cost_model_code = 0 if cost_model == V3_COST_MODEL else 1
+
+        default_components = {
+            "commission_rate": 0.0003,
+            "commission_min": 5.0,
+            "stamp_tax_rate": 0.0005,
+            "transfer_fee_rate": 0.00001,
+            "slippage_pct": 0.001,
+        }
+        raw_components = self.cfg.get("cost_components")
+        if raw_components is None:
+            raw_components = {}
+        if not isinstance(raw_components, dict):
+            raise ValueError(
+                "cost_components 必须为 dict，当前为 " f"{type(raw_components).__name__}"
+            )
+        unknown = set(raw_components) - set(default_components)
+        if unknown:
+            raise ValueError(f"cost_components 含未知键: {sorted(unknown)}")
+        components = {**default_components}
+        for key, value in raw_components.items():
+            if isinstance(value, bool) or not isinstance(
+                value, (int, float, np.integer, np.floating)
+            ):
+                raise ValueError(f"cost_components[{key!r}] 必须为数值，当前为 {value!r}")
+            if not np.isfinite(value) or value < 0:
+                raise ValueError(f"cost_components[{key!r}] 必须为有限非负数，当前为 {value!r}")
+            components[key] = float(value)
+        self._cost_components = components
+        self._cost_rate = float(self.cfg.get("cost_rate", 0.001))
 
         self.dl: Optional[DataLoaderV3] = None
 
@@ -506,7 +717,16 @@ class VectorBacktestEngine:
             buyable_mask,
             sellable_mask,
             top_n,
-            float(self.cfg.get("cost_rate", 0.001)),
+            float(self._cost_rate),
+            self._cash_guard,
+            self._lot_size,
+            self._lot_rounding,
+            self._cost_model_code,
+            self._cost_components["commission_rate"],
+            self._cost_components["commission_min"],
+            self._cost_components["stamp_tax_rate"],
+            self._cost_components["transfer_fee_rate"],
+            self._cost_components["slippage_pct"],
         )
 
         positions[date_idx] = new_positions
@@ -539,9 +759,15 @@ class VectorBacktestEngine:
                 V3_SIGNAL_TIMING if self._signal_lag == 0 else V3_SIGNAL_TIMING_LAGGED
             ),
             "signal_lag": self._signal_lag,
-            "cost_model": V3_COST_MODEL,
-            "lot_rounding": V3_LOT_ROUNDING,
-            "cash_guard": V3_CASH_GUARD,
+            "cost_model": self._cost_model,
+            "cost_components": (
+                {"mode": V3_COST_MODEL, "rate": self._cost_rate}
+                if self._cost_model == V3_COST_MODEL
+                else {"mode": V3_COST_MODEL_COMPONENTS, **self._cost_components}
+            ),
+            "lot_rounding": self._lot_rounding,
+            "lot_size": self._lot_size,
+            "cash_guard": self._cash_guard,
             "masks_applied": {
                 "buyable": "buyable" in dl.mask_data,
                 "sellable": "sellable" in dl.mask_data,

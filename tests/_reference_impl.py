@@ -20,6 +20,37 @@ def _seq_sum(values: np.ndarray) -> float:
     return total
 
 
+def _ref_trade_cost(
+    trade_positions: np.ndarray,
+    prices: np.ndarray,
+    cost_model_code: int,
+    cost_rate: float,
+    commission_rate: float,
+    commission_min: float,
+    stamp_tax_rate: float,
+    transfer_fee_rate: float,
+    slippage_pct: float,
+) -> float:
+    """逐股票交易成本（与 ``_trade_cost`` 同序镜像）。"""
+    total = 0.0
+    for i in range(len(trade_positions)):
+        amount = abs(trade_positions[i]) * prices[i]
+        if amount == 0.0:
+            continue
+        if cost_model_code == 0:
+            total += amount * cost_rate
+        else:
+            commission = amount * commission_rate
+            if commission < commission_min:
+                commission = commission_min
+            total += commission
+            total += amount * transfer_fee_rate
+            total += amount * slippage_pct
+            if trade_positions[i] < 0.0:
+                total += amount * stamp_tax_rate
+    return total
+
+
 def ref_rebalance_kernel(
     positions: np.ndarray,
     cash: float,
@@ -30,6 +61,15 @@ def ref_rebalance_kernel(
     sellable_mask: np.ndarray,
     top_n: int,
     cost_rate: float,
+    cash_guard: bool,
+    lot_size: int,
+    lot_rounding: bool,
+    cost_model_code: int,
+    commission_rate: float,
+    commission_min: float,
+    stamp_tax_rate: float,
+    transfer_fee_rate: float,
+    slippage_pct: float,
 ) -> tuple[np.ndarray, float]:
     """V3 再平衡内核的参考实现（DESIGN §4.2 语义）。
 
@@ -82,12 +122,70 @@ def ref_rebalance_kernel(
         if (not sellable_mask[i]) and positions[i] > 0:
             target[i] = 0.0
 
-    trade_positions = target - positions
-    trade_costs = 0.0
-    for i in range(n_stocks):
-        trade_costs += abs(trade_positions[i]) * prices[i] * cost_rate
+    if lot_rounding:
+        for i in range(n_stocks):
+            if target[i] > 0.0:
+                target[i] = np.floor(target[i] / lot_size) * lot_size
 
-    new_cash = cash - _seq_sum(trade_positions * prices) - trade_costs
+    if cash_guard:
+        buy = np.zeros(n_stocks, dtype=np.float64)
+        sell = np.zeros(n_stocks, dtype=np.float64)
+        for i in range(n_stocks):
+            delta = target[i] - positions[i]
+            if delta > 0.0:
+                buy[i] = delta
+            elif delta < 0.0:
+                sell[i] = -delta
+
+        def _apply(scale):
+            trial = np.empty(n_stocks, dtype=np.float64)
+            for i in range(n_stocks):
+                b = buy[i] * scale
+                if lot_rounding:
+                    b = np.floor(b / lot_size) * lot_size
+                trial[i] = positions[i] + b - sell[i]
+            cost = _ref_trade_cost(
+                trial - positions,
+                prices,
+                cost_model_code,
+                cost_rate,
+                commission_rate,
+                commission_min,
+                stamp_tax_rate,
+                transfer_fee_rate,
+                slippage_pct,
+            )
+            return _seq_sum((trial - positions) * prices), cost, trial
+
+        delta_sum, cost, trial = _apply(1.0)
+        new_cash = cash - delta_sum - cost
+        if new_cash < 0.0:
+            lo, hi = 0.0, 1.0
+            for _ in range(20):
+                mid = 0.5 * (lo + hi)
+                d, c, _t = _apply(mid)
+                if cash - d - c < 0.0:
+                    hi = mid
+                else:
+                    lo = mid
+            delta_sum, cost, trial = _apply(lo)
+            new_cash = cash - delta_sum - cost
+        target = trial
+    else:
+        trade_positions = target - positions
+        trade_costs = _ref_trade_cost(
+            trade_positions,
+            prices,
+            cost_model_code,
+            cost_rate,
+            commission_rate,
+            commission_min,
+            stamp_tax_rate,
+            transfer_fee_rate,
+            slippage_pct,
+        )
+        new_cash = cash - _seq_sum(trade_positions * prices) - trade_costs
+
     return target, float(new_cash)
 
 

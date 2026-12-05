@@ -30,10 +30,10 @@
 | **信号时点** | 交易日 T 收盘后计算（`_composite_signal`） | **默认 `signal_lag=1`**：再平衡日 i 用 `signal[i-1]`（全期预计算）；`signal_lag=0` 可复现 A-01a 同 bar | `engine_v2.py:345-430`；`engine_v3_vector.py:__init__/_rebalance_vectorized` |
 | **成交时点与价格** | **T+1 开盘**（待执行队列 / `ExecutionPolicy`） | **信号次日 i 收盘**（`_rebalance_kernel` 用 `close[i]`，信号取自 `i-1`；`i-lag<0` 不调仓） | `engine_v2.py:310-321`；`engine_v3_vector.py:_rebalance_vectorized` |
 | **目标仓位缓冲** | `value_buffer=0.985`（留 1.5% 现金） | 无缓冲，满仓 `Σw=1` | `target_positions.py:51`；`engine_v3_vector.py:175-176` |
-| **整手约束** | 有，`lot_size=100`，`floor` | 无（连续股数） | `target_positions.py:130-134`；`_rebalance_kernel` |
+| **整手约束** | 有，`lot_size=100`，`floor` | **可配置，默认关闭**：`lot_rounding=True` 时多头目标与买入增量按 `lot_size`（默认 100）向下取整；卖出不整手（A-01b2） | `target_positions.py:130-134`；`engine_v3_vector.py:_rebalance_kernel` |
 | **选股方向** | 按优化器权重（long-only，不做空） | **long-only**：只买 `signal > 0`；负信号不买（A-01a 修正 abs 选股） | `engine_v3_vector.py:131-159` |
 | **选股并列** | 按优化器权重，`target_count` 截断 | `argpartition` 阈值，取恰好 `top_n`；并列按股票索引升序（A-01a） | `engine_v3_vector.py:132-158` |
-| **费用** | 佣金（万 3，下限 5 元）+ 印花税 0.1%（仅卖）+ 滑点 0.1% | 单一 `cost_rate`（默认 0.001），**双边对称、无下限、无印花税细分** | `execution.py:331-372`；`engine_v3_vector.py:193-199` |
+| **费用** | 佣金（万 3，下限 5 元）+ 印花税 0.1%（仅卖）+ 滑点 0.1% | 默认单一 `cost_rate`（0.001），双边对称、无下限、无印花税细分；`cost_model="components"` 时按佣金（万 3，下限 5 元/逐股票每交易日）+ 印花税 0.05%（仅卖）+ 过户费 0.001%（双边）+ 滑点 0.1%（双边）（A-01b2） | `execution.py:331-372`；`engine_v3_vector.py:_trade_cost` |
 | **复权** | 成交/估值用 `raw`，信号/收益用 `hfq`（P-012 D2） | 使用 `DataLoaderV3.from_pandas_dataframes` 传入价；**调用方传入、V3 不做复权转换** | `engine_v2.py:339-343`；`data_v3.py:55-126` |
 | **可交易掩码** | universe filter：停牌 / 涨跌停 / ST / 次新 / 因子缺失 | `buyable`/`sellable` 入参；**默认 `mask_policy="reject"`：缺失即 ValueError**；`"allow_missing"` 才回退全 True + 一次性 warning | `filter/universe_filter_clean.py`；`engine_v3_vector.py:_rebalance_vectorized` |
 | **估值** | 逐日盯市 `cash + Σ|qty|×price` | `pv[i] = cash[i] + Σ positions[i]×close[i]` | `tracker.py:289-296`、`:223-239`；`engine_v3_vector.py:392-393` |
@@ -43,6 +43,8 @@
 > **A-01a 变更注（2026-12-04）**：V3 `n_stocks > top_n` 选股由 `abs(signal)` 改为 long-only `signal > 0` top_n（并列按索引升序取恰好 `top_n`）；`n_stocks <= top_n` 分支逐字不变；结果新增 `limitations` 块（additive）。V3 列行号锚点已回填至当前代码；复权行更正 `from_data_manager` 过时描述（该 API 已于 P-004 删除）。
 >
 > **A-01b1 变更注（2026-12-04）**：V3 默认 `signal_lag=1`（再平衡日 i 用 `signal[i-1]`、`close[i]` 成交；`i-lag<0` 不调仓；`signal_lag=0` 为 opt-out）；默认 `mask_policy="reject"`（`buyable`/`sellable` 任一缺失即 `ValueError`，`"allow_missing"` 为逃生口）。`limitations` 升 schema **1.1**（12 键，新增 `signal_lag` 与 `masks_applied.policy`；`signal_timing` 随 lag 取 `same_close`/`lagged_close`）。P-015 规格同步升级（`SPEC_VERSION=1.1`、`CaseSpec.signal_lag=1`、B4 选股翻转日改至 i=4）。
+>
+> **A-01b2 变更注（2026-12-05）**：V3 新增三项 opt-in 账务语义，**默认全部保持现状**：`cash_guard=False`（True 时只缩买入，使扣费后 `new_cash >= 0`，卖出不缩；二分 20 次）、`lot_rounding=False` + `lot_size=100`（True 时多头目标/买入增量 `floor` 到整手）、`cost_model="flat_rate"`（`"components"` 时五字段逐股票计费）。`limitations` 升 schema **1.2**（14 键：新增 `lot_size`、`cost_components`；`cash_guard`/`lot_rounding`/`cost_model` 由模块常量改为运行时值）。与 V2 的结构差异（DESIGN §3.5 三条）：不含期货专用 `exchange_fee`、新增过户费、印花税默认 0.05%（V2 为 0.1%）。P-015 规格升 `SPEC_VERSION=1.2`（`CaseSpec` +9 字段；启用新语义时 `NotImplementedError`），B1-B5 读数不变。
 
 ### 2.2 外部框架默认值（Qlib / Backtrader 未实测；**VectorBT 已实测**）
 

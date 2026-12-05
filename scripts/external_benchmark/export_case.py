@@ -50,6 +50,17 @@ def export(case: str, out_dir: Path) -> None:
             "rebalance_freq": spec.reb_freq,
             "cost_rate": spec.cost_rate,
             "signal_lag": spec.signal_lag,
+            "cash_guard": spec.cash_guard,
+            "lot_rounding": spec.lot_rounding,
+            "lot_size": spec.lot_size,
+            "cost_model": spec.cost_model,
+            "cost_components": {
+                "commission_rate": spec.commission_rate,
+                "commission_min": spec.commission_min,
+                "stamp_tax_rate": spec.stamp_tax_rate,
+                "transfer_fee_rate": spec.transfer_fee_rate,
+                "slippage_pct": spec.slippage_pct,
+            },
         }
     )
     engine.setup(loader)

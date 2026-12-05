@@ -31,7 +31,9 @@ LIMITATION_KEYS = {
     "signal_timing",
     "signal_lag",
     "cost_model",
+    "cost_components",
     "lot_rounding",
+    "lot_size",
     "cash_guard",
     "masks_applied",
 }
@@ -200,7 +202,7 @@ def test_t07_limitations_schema_1_1():
     )
     limitations = results["limitations"]
     assert set(limitations) == LIMITATION_KEYS
-    assert limitations["schema_version"] == "1.1"
+    assert limitations["schema_version"] == "1.2"
     assert limitations["purpose"] == engine.purpose
     assert limitations["unsupported_features"] == engine.unsupported_features
     assert limitations["selection_rule"] == "long_only_signal_desc_top_n"
@@ -209,7 +211,9 @@ def test_t07_limitations_schema_1_1():
     assert limitations["signal_timing"] == "lagged_close"
     assert limitations["signal_lag"] == 1
     assert limitations["cost_model"] == "flat_rate"
+    assert limitations["cost_components"] == {"mode": "flat_rate", "rate": 0.0}
     assert limitations["lot_rounding"] is False
+    assert limitations["lot_size"] == 100
     assert limitations["cash_guard"] is False
     assert limitations["masks_applied"] == {
         "buyable": True,

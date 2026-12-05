@@ -23,6 +23,9 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 # numba 为可选依赖（RESEARCH P9/P10）；CI 未安装时整模块 skip（方案 C1，S1）
 pytest.importorskip("numba", reason="numba 为可选依赖，CI 未安装时跳过 JIT 性能测试")
 
+# A-01b2：默认账务参数（guard/lot_size/lot_rounding/model/五费率）
+DEFAULT_COST_ARGS = (False, 100, False, 0, 0.0003, 5.0, 0.0005, 0.00001, 0.001)
+
 
 def build_large_test_data(n_dates=500, n_stocks=500):
     """构建大数据集"""
@@ -89,6 +92,7 @@ def test_rebalance_kernel_correctness():
         sellable,
         top_n,
         cost_rate,
+        *DEFAULT_COST_ARGS,
     )
 
     # 基本验证
@@ -133,7 +137,16 @@ def test_rebalance_kernel_performance():
 
     # Warm-up (JIT 编译)
     _ = _rebalance_kernel(
-        positions, cash, last_pv, signal, prices, buyable, sellable, top_n, cost_rate
+        positions,
+        cash,
+        last_pv,
+        signal,
+        prices,
+        buyable,
+        sellable,
+        top_n,
+        cost_rate,
+        *DEFAULT_COST_ARGS,
     )
 
     # 性能测试
@@ -141,7 +154,16 @@ def test_rebalance_kernel_performance():
     t0 = time.perf_counter()
     for _ in range(n_runs):
         _ = _rebalance_kernel(
-            positions, cash, last_pv, signal, prices, buyable, sellable, top_n, cost_rate
+            positions,
+            cash,
+            last_pv,
+            signal,
+            prices,
+            buyable,
+            sellable,
+            top_n,
+            cost_rate,
+            *DEFAULT_COST_ARGS,
         )
     elapsed = time.perf_counter() - t0
     avg_ms = (elapsed / n_runs) * 1000

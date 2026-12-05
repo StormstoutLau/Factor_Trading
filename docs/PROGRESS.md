@@ -3852,3 +3852,142 @@ L2 两项 + L4 全部落地 → P-011 golden 全局基线 → P-011 统计规范
 - **提交与 CI（2026-12-05 回填）**：提交 `a798c71`（21 files, +2663/−41）推送 master；CI run **47377932247** 四 job 全绿——arch-check 52s / test(3.11) 5m51s / lock-check 8s / test(3.12) 6m41s。条件项闭环 → **通过 100/0/0，批次关闭**（CHECKLIST §14.2/§14.4/§14.5 已回填）。
 - **状态**：**A-01b1 批次关闭**（十步全链完成，验收通过）。遗留：A-01b2（cash_guard / round_lot / cost_model 成分 + `limitations` 升 1.2）。
 
+### 3.134 A-01b2 V3 账务与成本边界 Step 1-2 调研与复审（2026-12-05）
+
+- **触发**：用户「开A-01b2 执行step1 调研」「执行step2」。
+- **产出**：[RESEARCH_a_01b2](RESEARCH_a_01b2_v3_cash_lot_cost.md)（v1.1）——C-A01b2-1..34 代码事实、S3-S8 外部来源（2026-12-05 复核）、K1-K8、G-A01b2-1..9、M-A..M-F、U-A01b2-1..11、H-A01b2-1..5、O-A01b2-1..7；§13 Step 2 异构复审记录。
+- **核心结论**：负现金无下限（10M×0.001 ≈ −10k；G5 同场景）；整手单独不能消除负现金（G5 推演 −10k → −7,235）；价格下跌补仓二次放大（−10% → cash=−1,001,000）；V3 flat 成本未建模佣金下限/印花税/过户费/滑点；`limitations` 三项为模块常量；默认值是否翻转是唯一爆炸半径开关。
+- **建议范围（待 Step 3 冻结）**：M-B「显式配置 + opt-in 实现」——新增 `cash_guard`/`lot_rounding`/`lot_size`/`cost_model`/`cost_components`，**默认保持 `False/False/"flat_rate"`**；`limitations` 升 schema **1.2**（14 键：+`lot_size`、+`cost_components`）；kernel 扩展参数并同步 `_reference_impl`/`_spec`；`execution_price="open"` 不纳入。
+- **Step 2 异构复审**（独立 agent）：**PASS-WITH-COMMENTS——0 P1 / 2 P2 / 6 P3 已回写**。C-series 34/34 确认、S3-S8 独立重取逐字命中、§2.6 推演独立重算全中（附加 G5 全程 20 日复算与 G5.json **逐位一致 diff=0.0**）；P2-1 K 编号统一（§0 为准）、P2-2 补 §2.6 推演块；6 P3 为行号/措辞/上游 ID 勘误。
+- **证据等级**：代码 E3（`a798c71`）、调用点 E4 grep、外部 T1/T2（S3-S8 全文复核 ×2）；Step 1-2 均**未跑 pytest**（E2 留 Step 9）。
+- **状态**：**Step 1-2 完成**——可进 **Step 3 DESIGN**；未写代码、未改 fixture、未提交。
+
+### 3.135 A-01b2 V3 账务与成本边界 Step 3 DESIGN（2026-12-05）
+
+- **触发**：用户「执行step3」。
+- **产出**：[DESIGN_a_01b2](DESIGN_a_01b2_v3_cash_lot_cost.md)（v1.0）——D1-D14、I1-I14、M1-M12、T-A01b2-01..16、ADR-0010 三问、U-A01b2-1..11、Step 5 输入与回退点。
+- **冻结决策**：
+  - **默认值全保持**：`cash_guard=False`、`lot_rounding=False`、`lot_size=100`、`cost_model="flat_rate"`；默认路径数值与 A-01b1 逐位一致。
+  - **现金守卫**：只缩买入（卖出不缩），二分 20 次；先目标整手→拆买卖→缩买单（每次按 lot 取整）→重算费用；可用现金 = `cash + 卖出回款 − 卖出费用`。
+  - **整手**：多头目标与买入增量 `floor(qty/lot)*lot`；卖出不整手（A 股允许零股）。
+  - **成本成分**：`commission_rate=0.0003`、`commission_min=5.0`（逐股票每交易日一笔）、`stamp_tax_rate=0.0005`（卖出）、`transfer_fee_rate=0.00001`（双边）、`slippage_pct=0.001`（双边）。
+  - **内核**：`_rebalance_kernel` 9→18 参数；新增模块级 `_trade_cost`（flat 分支同序 → G5 零重录）；`ref_rebalance_kernel` 同步。
+  - **schema 1.2**：14 键（+`lot_size`、+`cost_components`），三项改运行时值；`cost_components` 按 mode 嵌套。
+  - **P-015 1.2**：`CaseSpec` 新增 5 项（默认关闭）；`_simulate` 启用新语义时 `NotImplementedError`；B1-B5 读数零变化。
+  - `execution_price="open"` 不纳入（U-A01b2-11 继续挂起）。
+- **状态**：**Step 3-4 完成**（Step 4 异构复审 **PASS-WITH-COMMENTS——0 P1 / 0 P2 / 7 P3 已回写**，见 DESIGN §16）——可进 **Step 5 实施**；未写代码、未改 fixture、未提交。
+- **Step 4 复审要点**（独立 agent）：守卫二分单调性数学论证成立；残差场景数值验证（cash=0、3 股@1 元全卖 → −2.00453，仅 components 触发）；flat 逐位一致前提验证（`(abs×price)×rate` 同序）；12 调用点逐行号命中；14 键差集精确；**16 例红绿标注逐例复核**（A-01b1 已加 `lot_rounding`/`cash_guard` 键值恒 False，T05/T10 标绿正确）。7 P3：挂起清单/锚点行号/断言行号/D2 拒绝清单/V2 结构差异声明/伪代码 None 放行/浮点重构注记，全部回写。
+
+### 3.136 A-01b2 V3 账务与成本边界 Step 5 IMPLEMENTATION（2026-12-05）
+
+- **触发**：用户「执行step5」。
+- **产出**：[IMPL_a_01b2](IMPL_a_01b2_v3_cash_lot_cost.md)（v1.0）——C1-C8、文件级落码细节、18 参数内核、`_trade_cost`、S0-S7 实施顺序、低效排除表、回退点、预期门禁。
+- **落码要点**：
+  - C1 `engine_v3_vector.py`：schema 常量 1.2；`__init__` 5 键校验（`cash_guard`/`lot_rounding`/`lot_size`/`cost_model`/`cost_components`）；模块级 `@njit _trade_cost`（先于内核定义）；`_rebalance_kernel` 9→18 参数；目标整手 + 守卫二分（只缩买入，每次按 lot 重取整）；limitations 14 键。
+  - C2 `_reference_impl.py`：`_ref_trade_cost` + 18 参数逐字镜像（守卫用嵌套 `def _apply`，Python 允许）。
+  - C3 `_spec.py`：`SPEC_VERSION="1.2"`；`CaseSpec` +9 字段；`_simulate` 开头 `NotImplementedError` fail-fast；`write_meta`/`load_meta` 读写新字段。
+  - C4 `export_case.py`：透传 5 项配置。
+  - C5 新增 16 例；C6 迁移 7 处直接内核调用 + 5 处 ref + 2 个精确键集测试。
+  - C8 明确零改动：V2/config/data_v3/factory/cli、golden JSON、`test_validation_declaration`、`validation.py`、`verify_p015.py`、`pyproject.toml`。
+- **关键实施红线**：flat 分支 `amount=abs(delta)×price; total+=amount×rate` 同序（G5 零重录唯一依赖）；`_trade_cost` 必须先于 `_rebalance_kernel` 定义；签名变更与全部调用点同一批次落地。
+- **预期门禁**：collect 1711→1727；全量 1726+1；`-k a01b2` 16；golden 22 零重录；P-015 28+1 读数一致；NUMBA reference-diff 30。
+- **状态**：**Step 5 完成**；复审见 §3.137——IMPL 已升级 v1.1；未写代码、未改 fixture、未提交。
+
+### 3.137 A-01b2 V3 账务与成本边界 Step 6 实施复审（2026-12-05）
+
+- **触发**：用户「执行step6」。
+- **方法**：独立 agent 异构全文复审 IMPL v1.0，逐项对照 DESIGN v1.1 / RESEARCH v1.1 / 现有代码锚点 / A-01b1 基线门禁实测值。
+- **判定**：**PASS-WITH-COMMENTS——0 P1 / 1 P2 / 4 P3**，无阻断项。八组核对（基线/忠实性/锚点/可行性/门禁/完整性/红线/一致性）全部 ✅。
+- **发现与处置**（全部回写至 IMPL v1.1 §14）：
+  - **P2-1**：§4.6/§10.1 调用点清点遗漏 a01a L73 `_ref_positions` 内 ref 调用，且「5 处 ref」归属错误 → 修正为「a01a = 2 处内核（L56/L214）+ 1 处 ref（L73）；ref_diff 4 处（L128/L149/L167/L188）经 helper 传参无需逐处改」。修正后与「12 调用点」清单闭合。
+  - **P3-1**：§4.7 C7 口径表补「含 DESIGN §3.5 三条 V2 结构差异声明」。
+  - **P3-2**：§4.3.2 `_simulate` fail-fast 插入位精确到「docstring 之后、`t, n = close.shape`（L137）之前」。
+  - **P3-3**：§4.2.2 `_seq_sum` 行号 L17-20 → L15-20（实测核对 `tests/_reference_impl.py`）。
+  - **P3-4**：§9 I3 实施位置补双处——内核 §4.1.6b（二分/试算内 floor）+ ref §4.2.2（`_apply`）。
+- **边界声明**：复审为文档级（未执行代码）；全部发现为文档修正，不触及冻结决策（默认值 / 二分 20 次 / 14 键 / golden 零重录）；Step 9 实测前门禁数字均为预期值。
+- **状态**：**Step 6 完成**——可进 **Step 7 CHECKLIST**；未写代码、未改 fixture、未提交。
+
+### 3.138 A-01b2 V3 账务与成本边界 Step 7 CHECKLIST（2026-12-05）
+
+- **触发**：用户「执行step7」。
+- **产出**：[CHECKLIST_a_01b2](CHECKLIST_a_01b2_v3_cash_lot_cost.md)（v1.0）——**111 项**验收清单（A8 / B8 / C14 / D16 / X11 / F7 / G6 / H14 / I7 / J11 / K4 / L5），每项含 DoR / DoD / 证据出口 / 状态。
+- **分组要点**：
+  - A 范围与变更面：5 个配置键（`cash_guard`/`lot_rounding`/`lot_size`/`cost_model`/`cost_components`）+ schema 1.2 + P-015 1.2 + 行为变更登记。
+  - B 接口：`__init__`/`_rebalance_vectorized`/`_generate_results` 签名不变；`_trade_cost` 新签名；内核与 ref 18 参数（前 9 保持原序）；`CaseSpec` 9 字段。
+  - C 不变式：DESIGN I1-I14 一一对应（守卫只缩买入、整手 floor、成分成本规则、flat 逐位、14 键、运行时值、golden/P-015 零变化）。
+  - D 测试：T-A01b2-01..16 逐例红→绿预期（14 红 / 05·10 守卫绿）。
+  - X 兼容性：golden 零重录、cross-engine 零变化、P-015 读数不变 + 旧 meta 拒绝、JIT/无 JIT 双路径、a01a/a01b 升 1.2、**12 调用点全量迁移**。
+  - F 结果 schema：14 键精确、flat 2 键 / components 6 键形状、运行时值、JSON 基础类型、空结果 `{}`、单一真相源。
+  - H 门禁 14 项：collect 1727 / 全量 1726+1 / `-k a01b2` 16 / `-k a01a` 11 / `-k a01b` 29（参考）/ golden 22 / p059 63 / mypy 167·0 / black 351 / lint 3 / uv 0 / NUMBA 30 / verify_p015 28+1 / C8 零 diff。
+  - I/J/K/L：Step 8 一致性 7 项、错误处理 11 项（含守卫 `_apply(0)` 残差边界、目标<1 手清 0、卖出不整手）、性能 4 项、ADD 5 项。
+- **不预填原则**：全部状态为 `待Step9`/`待Step10`；§13 红→绿与 §14 取证矩阵留空待 Step 9/10 填写。
+- **状态**：**Step 7 完成**——可进 **Step 8 文档一致性复审**；未写代码、未改 fixture、未提交。
+
+### 3.139 A-01b2 V3 账务与成本边界 Step 8 一致性复审（2026-12-05）
+
+- **触发**：用户「执行 Step 8」。
+- **方法**：独立 agent 异构复审（RULE-5，未参与 Step 1-7），四文档全文 + 真实代码 Grep/Read 机械核对 CHECKLIST §9 I1-I7 + 顺带 a-e（门禁数字 / 回退点 / RESEARCH 溯源 / 行号锚点 / 项数自洽）。
+- **判定**：**PASS-WITH-COMMENTS——0 P1 / 1 P2 / 4 P3**，无阻断项。
+- **I1-I7 全部通过**（要点）：
+  - I1 D↔C：14/14 有落点，无悬空、无越界。
+  - I2 I↔C：14/14 一一对应，判据可机械核验。
+  - I3 T↔D：16/16 用例/红读数/守卫绿例对应；转绿步骤双处一致（F-1 回写后闭合）。
+  - I4 键集：DESIGN §3.6 ↔ IMPL §4.1.8 逐字逐序；差集恰 `{lot_size, cost_components}`；形状三处一致。
+  - I5 P-015：SPEC_VERSION / 9 字段 / fail-fast / 旧 meta 拒绝逐字一致。
+  - I6 调用点：grep 实测内核 7 处（engine L500 / a01a L56·L214 / numba L82·L135·L143 / ref_diff `_run_kernel` helper）+ ref 5 处（a01a L73 / ref_diff L128·L149·L167·L188）；helper 参数化覆盖完整，无遗漏。
+  - I7 默认零变化：四文档 + RESEARCH 无矛盾；flat 红线公式旧内核 L204 逐字命中。
+- **顺带核对**：a) 门禁预期 13 项逐数一致；b) 回退点 B1-B7 逐接口对应；c) D1-D14 全部可溯源至 RESEARCH（U/G/K/C/M 裁决）；d) 13 组行号锚点 100% 命中；e) CHECKLIST 12 组项数合计 111 自洽。
+- **发现与处置**（全部回写）：
+  - **F-1（P2）**：IMPL §11 S2a/S2b/S3 预期列漏 T07/T08/T09 落位 → S2a 补「T06/T07/T08/T09/T15 转绿（T07-T09 经 §4.5 内核直调）」，与 CHECKLIST D7-D9 / DESIGN §8.3 对齐（IMPL v1.2）。
+  - **F-2（P3）**：CHECKLIST F1 引「DESIGN §3.4」→ 改 §3.6（14 键实际位置）。
+  - **F-3（P3）**：CHECKLIST I5 DoR 引「DESIGN §3.5」→ 改 §3.7（P-015 实际位置）。
+  - **F-4（P3）**：RESEARCH C-A01b2-24 断言块行号 L149-160/L203-213 → L148-160/L202-213（RESEARCH v1.2）。
+  - **F-5（P3）**：IMPL §14.4「内核 9 处 + ref 5 处 + a01a 3 处」加法口径混乱 → 改「内核 7 处 + ref 5 处」。
+- **台账同步**：CHECKLIST v1.1——§9 I1-I7 判「通过（2026-12-05）」、新增 §15 复审记录（判定汇总/发现处置/顺带核对/边界声明）、§16 更新、变更记录 v1.1；IMPL v1.2 + 头部状态；RESEARCH v1.2 + 头部状态。
+- **边界声明**：复审为静态交叉核对（E3/E4）；未跑 pytest/mypy/black/verify_p015 等，门禁数字为文档间预期一致性；numba 18 参数编译可行性与「默认零变化」实测留待 Step 9。
+- **状态**：**Step 8 完成**——可进 **Step 9 TDD 实施**；未写代码、未改 fixture、未提交。
+
+### 3.140 A-01b2 V3 账务与成本边界 Step 9 TDD 实施（2026-12-05）
+
+- **触发**：用户「执行step9」。
+- **S0 基线**：collect **1711** / 全量 1710+1 / golden 22 / `-k a01a` 11 / `-k a01b` 13 / mypy 167 / black 350 / lint 3 / uv 0（代码 `a798c71`）。
+- **S1 红**：新增 `tests/test_a01b2_v3_cash_lot_cost.py`（16 函数，参数化展开 31 项）→ **收集失败** `ImportError: cannot import name '_trade_cost'`（1 error / 0 项运行）。属 TDD 正常红（导入期引用未实现符号）；与 IMPL §11 预想的「14 failed / 2 passed」形态不同，已在 CHECKLIST §13 注记。
+- **S2-S5 绿（落码）**：
+  - `core/engine_v3_vector.py`：schema 常量 1.2 + components/lot 常量；`__init__` 5 键严格校验（`cash_guard`/`lot_rounding`/`lot_size`/`cost_model`/`cost_components`，含 bool/正整数/枚举/未知键/负值/NaN 拒绝）；模块级 `@njit _trade_cost`（先于内核定义，flat 分支 `amount=abs×price; total+=amount×rate` 与旧 L204 同序）；`_rebalance_kernel` 9→18 参数 + 多头目标整手 + 只缩买入的二分守卫（20 次，每次按 lot 重取整）；`_rebalance_vectorized` 全量透传；`limitations` 14 键（三项改运行时值）。
+  - `tests/_reference_impl.py`：`_ref_trade_cost` + `ref_rebalance_kernel` 18 参数逐字镜像（嵌套 `_apply(scale)` 用 `_seq_sum` 保序）。
+  - `scripts/external_benchmark/_spec.py`：`SPEC_VERSION="1.2"`；`CaseSpec` +9 字段；`_simulate` 新语义 fail-fast；`write_meta`/`load_meta` 读写 9 键。
+  - `scripts/external_benchmark/export_case.py`：透传 5 配置（含 `cost_components` 五字段）。
+  - 调用点迁移 12 处：内核 7（engine L500 / a01a L56·L214 / numba L82·L135·L143 / ref_diff `_run_kernel` helper）+ ref 5（a01a L73 / ref_diff L128·L149·L167·L188 经 helper）；a01a/a01b 键集升 1.2。
+- **S6 文档**：`BACKTEST_CALIBER_MAPPING` §2.1（整手/费用行改可配置 + A-01b2 变更注含 V2 三条结构差异）、`APPENDIX_p015`（1.2 重录注，§2 与 1.1 逐行一致）、`CHANGELOG`（Changed/Added 两条）、PROGRESS、engine docstring。
+- **S7 门禁实测（全绿）**：
+
+| 门禁 | 实测 |
+|---|---|
+| collect | **1742**（16 函数参数化展开 31 项） |
+| 全量 | **1741 passed, 1 skipped**（195.65s） |
+| `-k a01b2` / `-k a01a` / `-k a01b` | **31 / 11 / 44** |
+| golden | **22 零重录**（`-k golden` 23 含新例名子串；`tests/golden/` 零 diff） |
+| `-k p059` | **63** |
+| mypy 14 目录 | **167 files, 0 errors** |
+| black | 首检 2 reformat → **351 unchanged** |
+| lint-imports / uv lock | **3 kept, 0 broken** / **exit 0** |
+| NUMBA_DISABLE_JIT reference-diff | **30 passed** |
+| verify_p015 | **28 断言 0 失败 + 1 豁免**（B1-B5 与 1.1 逐行一致） |
+
+- **偏差与处置**：collect/`-k` 读数高于「+16」原推算，因 `parametrize`（T06 5 / T15 8 / T16 4）；已回填 IMPL §10.2、CHECKLIST §8 与 §13.1，验收以逐例全绿为准（RULE-2）。
+- **红线核验**：golden JSON 零 diff；C8 不修改清单（engine_v2/config/data_v3/factory/cli/verify_p015/pyproject）零 diff；flat 分支同序逐位（T10 直接断言 `==`）。
+- **状态**：**Step 9 完成**——可进 **Step 10 审查验收（ADD 取证矩阵 + CI 收口）**；未提交。
+
+### 3.141 A-01b2 V3 账务与成本边界 Step 10 审查验收（2026-12-05）
+
+- **触发**：用户「执行step10」。
+- **方法**：RULE-2 逐项勾选 111 项（非 pytest 总数推算）；补跑 Step 10 核验脚本（临时脚本，用后即删）补齐 pytest 未覆盖的 E1/E2 证据。
+- **核验脚本实测**（新增证据）：
+  - B1-B7 签名：`__init__(config=None)` / `_trade_cost` 9 参数 / 内核与 ref 均 18 参数且 first9 原序 / `_rebalance_vectorized(self, date_idx, top_n)` / `_generate_results(self)` / `CaseSpec` 9 字段默认值逐项命中。
+  - **J8 守卫残差边界**：3 股 @1 元全卖、佣金下限 5 元 → `new_cash = -2.00453`（与 RESEARCH 推演值逐位一致），无异常——接受残差为登记边界。
+  - J9 sub-lot 目标清 0（50 股 → floor → 0，现金不变）；J10 卖出不取整（150 股清仓至 0，非留 50；买入 250→200 floor）。
+  - X4 新旧 meta 拒绝：`ValueError: spec_version 不匹配: 1.1 != 1.2`（1.0 同）。
+  - G6 grep `无整手|无现金约束|不支持整手` → 0 matches。
+- **验收统计**（CHECKLIST §14.2）：**111 项 = 109 通过 + 2 条件挂起（X9 CI 双 job、L4 CI 收口——均为推送后项，本地等价全绿）+ 0 不通过**；§14.3 取证矩阵按组绑定 E1-E4 读数。
+- **状态**：**Step 10 完成（待提交）**——A-01b2 全部十个 Spec Workflow 步骤闭环；等用户确认后 commit + push，CI 四 job 转绿后挂起项闭合。
+
