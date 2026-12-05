@@ -764,11 +764,11 @@ loader 不变（A-01b1 已补 True 掩码）。
 
 | 门禁 | A-01b1 基线 | A-01b2 预期（实测回填） |
 |---|---|---|
-| pytest collect | 1711 | **1742**（+31 收集项；16 函数参数化展开） |
-| 全量 | 1710 passed + 1 skipped | **1741 passed + 1 skipped** |
-| `-k a01b2` | — | **31** |
+| pytest collect | 1711 | **1748**（+37 收集项；17 函数参数化展开） |
+| 全量 | 1710 passed + 1 skipped | **1747 passed + 1 skipped** |
+| `-k a01b2` | — | **37** |
 | `-k a01a` | 11 | **11** |
-| `-k a01b` | 13 | **44**（13 既有 + 31 新例） |
+| `-k a01b` | 13 | **50**（13 既有 + 37 新例） |
 | golden | 22 零重录 | **22 零重录**（`-k golden` 实测 23 含新例名子串） |
 | `-k p059` | 63 | **63** |
 | mypy | 167 files, 0 | **167 files, 0** |
@@ -778,7 +778,7 @@ loader 不变（A-01b1 已补 True 掩码）。
 | `NUMBA_DISABLE_JIT=1` reference-diff | 30 passed | **30 passed** |
 | `verify_p015`（手动） | 28 断言 + 1 豁免 | **28 断言 + 1 豁免，读数一致** |
 
-> **Step 9 实测回填（2026-12-05）**：本批 16 个测试函数使用 `pytest.mark.parametrize`（T06 5 项、T15 8 项、T16 4 项），实际收集 31 项，故 collect/`-k` 读数高于「+16」的原推算。验收以逐例全绿为准（RULE-2），详见 CHECKLIST §13.1。
+> **Step 9 实测回填（2026-12-05）**：本批 17 个测试函数使用 `pytest.mark.parametrize`（T06 5 项、T14 fail-fast 3 项、T15 9 项、T16 5 项），实际收集 37 项，故 collect/`-k` 读数高于「+16」的原推算。验收以逐例全绿为准（RULE-2），详见 CHECKLIST §13.1。
 > 不预填通过；红→绿两读数见 CHECKLIST §13。
 
 ### 10.3 测试命令（Step 9）

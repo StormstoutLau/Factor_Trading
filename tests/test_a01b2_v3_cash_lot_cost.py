@@ -178,6 +178,7 @@ def test_t06_lot_size_numpy_int_accepted():
         {"cost_components": {"commission_rate": float("nan")}},
         {"cost_components": []},
         {"cost_components": 0},
+        {"cost_components": {"commission_rate": True}},
     ],
 )
 def test_t15_invalid_cost_config_rejected(cfg):
@@ -221,6 +222,27 @@ def test_t09_components_transfer_and_slippage():
     cost = _components_cost(np.array([10_000.0]), np.array([10.0]))
     expected = max(amount * 0.0003, 5.0) + amount * 0.00001 + amount * 0.001
     assert cost == pytest.approx(expected)
+
+
+def test_t09b_transfer_and_slippage_are_bilateral():
+    """F-2 处置：两费率同侧同线性、互换不可观测；改测「双边性」——
+    非默认费率下买入/卖出成本差仍只等于印花税，证明二者在卖出侧同样计费。"""
+    amount = 100_000.0
+    prices = np.array([10.0])
+    kwargs = (
+        1,
+        0.001,
+        DEFAULT_COMPONENTS["commission_rate"],
+        DEFAULT_COMPONENTS["commission_min"],
+        DEFAULT_COMPONENTS["stamp_tax_rate"],
+        0.001,  # transfer_fee_rate 放大
+        0.00001,  # slippage_pct 缩小
+    )
+    buy = float(_trade_cost(np.array([10_000.0]), prices, *kwargs))
+    sell = float(_trade_cost(np.array([-10_000.0]), prices, *kwargs))
+    assert sell - buy == pytest.approx(amount * DEFAULT_COMPONENTS["stamp_tax_rate"])
+    # 双边项合计（佣金 30 + 过户 100 + 滑点 1），卖出仅多印花税 50
+    assert buy == pytest.approx(30.0 + 100.0 + 1.0)
 
 
 # ---------------------------------------------------------------- T10 flat 逐位 + golden
@@ -361,18 +383,22 @@ def test_t14_spec_defaults_and_version():
         assert np.allclose(engine._cash, spec_res["cash"], rtol=1e-12, atol=1e-9)
         assert np.allclose(engine.get_portfolio_value(), spec_res["pv"], rtol=1e-12, atol=1e-9)
 
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"cash_guard": True},
+        {"lot_rounding": True},
+        {"cost_model": "components"},
+    ],
+)
+def test_t14_simulate_fail_fast_on_new_semantics(override):
     close_df, factor_df, _ = build_data(get_case("B1"))
     with pytest.raises(NotImplementedError):
         simulate_v3_spec(
             close_df.values,
             factor_df.values,
-            CaseSpec(
-                case="B1",
-                layer="L0",
-                entry_mode="orders",
-                cost_rate=0.0,
-                lot_rounding=True,
-            ),
+            CaseSpec(case="B1", layer="L0", entry_mode="orders", cost_rate=0.0, **override),
         )
 
 
@@ -383,6 +409,7 @@ _T16_CASES = [
     {"cash_guard": True},
     {"lot_rounding": True, "lot_size": 100},
     {"cost_model": "components"},
+    {"cash_guard": True, "lot_rounding": True},
 ]
 
 

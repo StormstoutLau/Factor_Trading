@@ -14,24 +14,24 @@
 
 | 项 | 值 | 证据 |
 |----|----|------|
-| HEAD（代码+基线终态） | `6ad7678`（P-014 基线元数据重录；后续为纯文档提交） | `git rev-parse HEAD`（E1，2026-11-10 更新） |
-| 分支同步 | `master` 与 `origin/master` 指向同一提交（`6ad7678`）；远端 SSH；CI run `42791704254` 三 job success | `git rev-parse HEAD origin/master`（E1） |
+| HEAD | `d95f2a5`（A-01b2 收尾；后续为本次收尾轻批提交） | `git rev-parse HEAD`（E1，2026-12-05 更新） |
+| 分支同步 | `master` 与 `origin/master` 同一提交；远端 SSH；CI run `47487497896` 四 job success | `git rev-parse HEAD origin/master`（E1） |
 | 工作区（本批开始前） | 干净（无已跟踪修改、无未跟踪文件） | `git status --short` 空输出（E1） |
 
 ### 1.2 测试状态
 
-> **2026-11-10 终态基线（P-014 收口实测）**: `635 passed` / black 172 unchanged / mypy 0（36 files）/ 盲区 4 errors 2 files / **71 测试文件**（`tests/*.py` 74 = 71 测试 + 3 辅助）/ **golden 7 条** / 远端 CI run `42791704254` 三版本（3.10/3.11/3.12）各 `628 passed, 1 skipped`（= 本地 635 − 7 项 numba `importorskip`）；P-013 收口时为 `626 passed` / 70 文件 / CI `619 passed, 1 skipped`；P-011 收口时为 `609 passed` / 68 文件。U-001/U-005 已由 P-008/P-009 关闭，下表为 P-0 时代历史快照存档。
+> **2026-12-05 终态基线（A-01b2 收尾轻批实测）**: 全量 **1747 passed + 1 skipped**（165.77s）/ collect **1748** / black **351 unchanged** / mypy **167 files 0 errors** / lint-imports 3 kept / `uv lock --check` exit 0 / **169 个测试文件** / golden **22 用例（7 个 JSON 夹具）零重录** / CI run `47487497896` 四 job（`test (3.11)` / `test (3.12)` / `lock-check` / `arch-check`）全绿。
+>
+> 演进：P-014 收口 635 passed / 71 文件 → A-01a → A-01b1（`-k a01a` 11、`-k a01b` 13）→ A-01b2（collect 1742 → 收尾轻批 1748）。U-001/U-005 已关闭。
 
 | 场景 | 结果 | 证据 |
 |------|------|------|
-| 默认 matplotlib 后端 | `1 failed, 505 passed, 3 errors, 82 warnings in 19.19s`；失败项 `test_real_ashare_backtest.py::TestRealAshareBacktest::test_08_portfolio_value_positive`；3 个 error 为 `test_real_ashare_strict_validation.py` 的 setup（test_12/13/14）；根因均为 `_tkinter.TclError: Can't find a usable tk.tcl`（Tcl 报错原文；相关 `.tcl` 文件实际存在，根因未完全定位，见 [RESEARCH_env_normalization.md](RESEARCH_env_normalization.md) §1.1） | 日志 `%TEMP%\pytest_default_backend_p0_20261104.log` 第 59、134、206、320、766、794-887 行（E1） |
-| `MPLBACKEND=Agg` | `509 passed, 82 warnings in 20.02s` | 日志 `%TEMP%\pytest_agg_sr_integration_final_20261104.log`，SHA256 `D262199F55DC7D2E2AD85D5D1868CB1221F0FFFE96B3E8A57B8369311DC57707`（E1） |
+| 全量（`MPLBACKEND=Agg`） | `1747 passed, 1 skipped`；1 skip 为 numba 未安装时的模块级 `importorskip`（CI 侧同形） | E1，2026-12-05 |
+| golden | `-k golden` 23 passed（22 基线 + 1 新例名含子串）；`tests/golden/` 零 diff | E1 |
+| `NUMBA_DISABLE_JIT=1` | reference-diff + a01a + a01b = 30 passed | E1 |
+| 远端 CI | run `47487497896`：`arch-check` 51s / `lock-check` 7s / `test (3.11)` 5m50s / `test (3.12)` 3m55s | E1 |
 
-结论：默认后端失败/错误由 matplotlib 自动选择 TkAgg 初始化失败触发（触发链见 [RESEARCH_env_normalization.md](RESEARCH_env_normalization.md) §1.1），非代码回归；无头后端下 509 全通过（= 503 基线 + 6 项 adapter 测试）。
-
-> **U-001 复测（2026-11-04，P-008 调研）**: 默认后端 `1 failed, 508 passed, 0 errors`（失败项漂移，单独运行通过）；触发链已定位到 `analytics.generate_report → plt.figure → _backend_tk → tk.Tk`，但根因未完全定位；详见 [RESEARCH_env_normalization.md](RESEARCH_env_normalization.md) §1.1。
-
-> **解释器口径（2026-11-04 复核）**: 上述基线使用 `C:\Users\Peng\AppData\Local\Programs\Python\Python312\python.exe`。当前 shell 的 `python` 解析到 `C:\ProgramData\Anaconda3\python.exe`（3.13.5，缺 `cvxpy`），直接复跑会出现 `collected 483 / 2 errors`；以 Python312 复跑恢复 `509 passed`（见上表）。见 U-005。
+> **历史快照（P-014，2026-11-10）**：635 passed / black 172 / mypy 0（36 files）/ 71 测试文件 / golden 7 条 / CI run `42791704254` 三版本各 628 passed + 1 skipped。默认 matplotlib 后端（未设 `MPLBACKEND`）的 Tk 初始化问题见 U-001 历史记录与 [RESEARCH_env_normalization.md](RESEARCH_env_normalization.md) §1.1。
 
 ### 1.3 已完成事项（近期提交）
 
@@ -3999,4 +3999,17 @@ L2 两项 + L4 全部落地 → P-011 golden 全局基线 → P-011 统计规范
 - **CI**：run **47487497896** 四 job 全绿——`test (3.11)` 5m50s / `test (3.12)` 3m55s / `lock-check` 7s / `arch-check` 51s（仅 Node.js 20 deprecation 通告，与本批无关）。
 - **收尾**：CHECKLIST v1.4——X9/L4 闭合，§14.2 改 **111/111 = 100%**，头部状态改「批次关闭」；4 项 P3 补强登记 §16 后续。
 - **状态**：**A-01b2 批次关闭**——RESEARCH v1.2 / DESIGN v1.1 / IMPL v1.3 / CHECKLIST v1.4，Spec Workflow 十步 + 提交 + CI 全链闭环。
+
+### 3.143 A-01b2 收尾轻批（4 项 P3 测试补强 + PROGRESS 快照刷新，2026-12-05）
+
+- **触发**：用户「先做『收尾轻批』」。
+- **范围**（T3 轻批，零生产代码变更）：
+  - **F-1**：[test_a01b2](tests/test_a01b2_v3_cash_lot_cost.py) 的 `_simulate` fail-fast 从单条件拆为 `test_t14_simulate_fail_fast_on_new_semantics`，三条件（`cash_guard` / `lot_rounding` / `cost_model="components"`）各测一次（+3 收集项）。
+  - **F-2**：**判定不成立**——过户费与滑点同为二边线性项，互换在数学上不可观测（首次编写的「互换应可区分」断言按预期失败，证明前提有误）；改为 `test_t09b_transfer_and_slippage_are_bilateral`：非默认费率下买入/卖出成本差仍只等于印花税，验证二者在卖出侧同样计费。
+  - **F-3**：`_T16_CASES` 追加 `{cash_guard: True, lot_rounding: True}`，覆盖守卫二分内 floor 与 ref `_apply` 的内核级对拍。
+  - **F-4**：T15 参数化追加 `{cost_components: {commission_rate: True}}`，覆盖 bool 值拒绝分支。
+  - **快照刷新**：PROGRESS §1.1/§1.2 从 `6ad7678`（2026-11-10，635 passed / 71 文件）更新至 `d95f2a5`（1747+1 / 169 文件 / collect 1748 / CI 四 job）。
+- **门禁实测**：collect **1748** / 全量 **1747 passed + 1 skipped**（165.77s）/ `-k a01b2` **37** / `-k a01a` 11 / `-k a01b` **50** / mypy **167·0** / black **351** / NUMBA_DISABLE_JIT **30**；golden 零 diff、生产代码零改动。
+- **口径**：17 个测试函数经参数化展开为 37 项；`-k` 读数随之上移，验收仍以逐例全绿 + 既有零失败为准。
+- **状态**：**收尾轻批完成**——CHECKLIST v1.5；A-01b2 遗留项清零（P3 全处置，1 项判定不成立并留证）。
 
