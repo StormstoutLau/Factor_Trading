@@ -21,9 +21,10 @@ from services.outbox_relay import RelayLoop
 
 
 class _FakeThread:
-    def __init__(self, target=None, args=(), name=None, daemon=None) -> None:
+    def __init__(self, target=None, args=(), name=None, daemon=None, kwargs=None) -> None:
         self.target = target
         self.args = args
+        self.kwargs = kwargs or {}
         self.name = name
         self.daemon = daemon
         self.started = 0
@@ -34,7 +35,7 @@ class _FakeThread:
     def start(self) -> None:
         self.started += 1
         if callable(self.target):
-            self.target(*self.args)
+            self.target(*self.args, **self.kwargs)
 
 
 class _Heartbeat:

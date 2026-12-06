@@ -16,13 +16,15 @@
 |----|----|------|
 | HEAD | `2323241`（A-01c） | `git rev-parse HEAD`（E1，2026-12-06 更新） |
 | 分支同步 | `master` 与 `origin/master` 同一提交 `2323241`；CI run `47621654504` 四 job success | `git rev-parse HEAD origin/master`（E1） |
-| 工作区 | 干净（A-01c 已提交；本批关闭为纯文档提交） | `git status --short`（E1） |
+| 工作区 | A-02 变更未提交（7 既有文件修改 + `services/runtime.py`/`tests/test_a02_thread_resilience.py` 新增 + 4 份 A-02 文档）；待用户提交指令 | `git status --short`（E1，2026-12-06） |
 
 ### 1.2 测试状态
 
 > **2026-12-06 终态基线（A-01c 实测 + CI 收口）**: 全量 **1797 passed + 1 skipped**（221.44s）/ collect **1798** / black **353 unchanged** / mypy **167 files 0 errors** / lint-imports 3 kept / `uv lock --check` exit 0 / **171 个测试文件** / `-k golden` **25**（`tests/golden/` 零 diff）/ `-k a01a` 11 / `-k a01b` 78 / `-k a01b2` 37 / `-k a01c` 22 / `NUMBA_DISABLE_JIT` **80 passed** / `verify_p015` **28 断言 + 1 豁免** 全 PASS / CI run `47621654504` 四 job 全绿。
 >
-> 演进：P-014 收口 635 passed / 71 文件 → A-01a → A-01b1（`-k a01a` 11、`-k a01b` 13）→ A-01b2（collect 1742 → 收尾轻批 1748）→ A-01b3（collect 1776）→ A-01c（collect 1798）。U-001/U-005 已关闭。
+> **2026-12-06 A-02 Step 9 实测（代码未提交）**: 全量 **1811 passed + 1 skipped**（216.08s）/ collect **1812** / 新文件 `test_a02_thread_resilience` **14** / `-k a02` **18**（14 新增 + 4 既有同名匹配）/ `-k p060b` **38** / HM **8** / `-k golden` **25**（零 diff）/ mypy **168 files 0** / black **355 unchanged** / lint-imports **3 kept** / `uv lock --check` exit 0 / `NUMBA_DISABLE_JIT` **80 passed** / `verify_p015` **28 断言 + 1 豁免** 全 PASS。
+>
+> 演进：P-014 收口 635 passed / 71 文件 → A-01a → A-01b1（`-k a01a` 11、`-k a01b` 13）→ A-01b2（collect 1742 → 收尾轻批 1748）→ A-01b3（collect 1776）→ A-01c（collect 1798）→ A-02（collect 1812，未提交）。U-001/U-005 已关闭。
 
 | 场景 | 结果 | 证据 |
 |------|------|------|
@@ -250,8 +252,8 @@
 
 | ID | 优先级 | 事项 | 关联发现 | 前置/依赖 | 状态 |
 |---|---|---|---|---|---|
-| A-01 | **P1** | V3 成交语义修正 + 结果限制标记（选股按方向 / 整手与成本标记 / 掩码缺失拒绝运行） | P1-1 | A-01b（lag/掩码拒绝/现金守卫/整手） | partial（A-01a done 2026-12-04，CI 待提交） |
-| A-02 | **P1** | 守护线程容错 + 存活监控 + readiness（relay/consumer/market） | P1-2 | — | pending |
+| A-01 | **P1** | V3 成交语义修正 + 结果限制标记（选股按方向 / 整手与成本标记 / 掩码缺失拒绝运行） | P1-1 | A-01b（lag/掩码拒绝/现金守卫/整手） | done（A-01a 2026-12-04 → A-01b1/b2/b3 2026-12-05 → A-01c `2323241` CI run `47621654504` 四 job 全绿 2026-12-06，五批全关） |
+| A-02 | **P1** | 守护线程容错 + 存活监控 + readiness（relay/consumer/market） | P1-2 | — | done（2026-12-06，Step 1-10 完成：`services/runtime.py`（仅 stdlib）+ 6 服务文件 + 14 新测试；全量 **1811+1** / collect **1812** / mypy **168·0** / black **355**；ADD 四阶段审计 + 提交前异构复审 pass；**代码+文档待同提交**，详见 §3.147 与 [CHECKLIST_a_02](CHECKLIST_a_02_service_thread_resilience.md)） |
 | A-03 | **P1** | 打包声明补全 + 安装态 CI（`import live/services/...`） | P1-3 | — | pending |
 | A-04 | P2 | 依赖分层修正 + 死依赖清理（复核降级：celery/sqlalchemy/pymysql/psycopg2 零导入） | P1-4 | 与 A-03 可合批 | pending |
 | A-05 | P2 | 服务配置贯通（bus/loop/settings；stream/group/channel/autoclaim） | P2-1 / P2-2 | A-02 | pending |
@@ -4051,4 +4053,20 @@ L2 两项 + L4 全部落地 → P-011 golden 全局基线 → P-011 统计规范
 - **提交前异构复审（RULE-5，独立 agent）**：**PASS-WITH-COMMENTS（0 P1 / 0 P2 / 3 P3）**——E1 八项门禁全复现、E2 语义逐分支 file:line 对照、X1-X8 全 ✅；P3-1（CALIBER 估值行号漂移）本批已改 `:720-721`，P3-2（np.where 先乘后掩蔽的 RuntimeWarning，数值正确）与 P3-3（a01b2/a01b3 测试名 `_1_3` 后缀）观察级登记，见 CHECKLIST §12。
 - **提交**：`2323241`（16 文件，+1528/−37）推送至 `origin/master`（`39fd02e..2323241`）；CI run **47621654504** 四 job 全绿——`test (3.11)` 3m13s / `test (3.12)` 6m4s / `lock-check` 7s / `arch-check` 47s。
 - **状态**：**A-01c 批次关闭**——Spec Workflow 十步 + 异构复审 + 提交 + CI 全链闭环。
+
+### 3.147 A-02 服务层守护线程容错 + 存活监控 + readiness（2026-12-06）
+
+- **触发**：用户「启动 A-02 Step 1」；沿用 `SPEC_PROCESS` v1.7.4 十步；架构审计 P1-2 立项（§1.4.1 A-02）。
+- **范围**：新增 [runtime.py](../services/runtime.py)（LoopGuard/ThreadHealth/DEFAULT_BACKOFF/THREAD_STALL_SECONDS，仅 stdlib）+ 6 服务文件（outbox_relay / market_gateway / trading_worker / api_worker / api / config）+ 测试（新增 [test_a02](../tests/test_a02_thread_resilience.py) T-A02-01..14 + p060b `_FakeThread` kwargs 微调）+ 四文档 + PROGRESS/CHANGELOG。
+- **语义**：
+  - 四守护循环（relay/consumer/market/heartbeat）统一「每轮异常隔离 + 指数退避 (1,2,4,8,16,30) + 失败计数 + `thread_fault` 结构化日志」，瞬时 store/Redis 异常不再杀线程；relay `PublisherFailure` 既有退避语义保持（guard `delay=0` 不二次等待）。
+  - `Heartbeat.beat_once` 先写线程存活快照 key `p054:threads:trading`（JSON `{ts,threads}` 6 字段 + TTL=heartbeat ttl）再写 trading 心跳（fail-closed）；既有 `<ts>:<int>` 格式不变。
+  - `/health/ready` 新增 `thread_dead:<name>` / `thread_stalled:<name>`（30s 无成功，heartbeat 排除）/ `threads_unavailable`（仅 required=True）；body 回显 `threads` 存活映射 + `relay_last_unsent`（仅观测）。
+  - `shutdown` 返回卡死线程列表；`main` 卡死/关停异常 `SystemExit(1)`；`run_main_loop` 守护线程巡检 fail-fast；`threads_snapshot_required` 默认 False（滚动升级不误红）。
+- **TDD 证据**：S1 红 **14 failed**（缺 `services.runtime` / `threads` 参数 / `shutdown` 返回值）→ S2 **1** → S3 **3**（夹具补 `health.register` + try/finally）→ S4 **5** → S5 新文件 **14 passed**。
+- **门禁实测**：collect **1798 → 1812** / 全量 **1811 passed + 1 skipped**（216.08s）/ `-k a02` **18** / `-k p060b` **38** / HM **8** / `-k golden` **25**（零 diff）/ mypy **167 → 168 files 0** / black **353 → 355** / lint-imports **3 kept** / `uv lock --check` exit 0 / `NUMBA_DISABLE_JIT` **80 passed** / P-015 **28 断言 + 1 豁免** 读数与 APPENDIX §2 一致 / 导入 smoke exit 0。
+- **ADD 四阶段审计**：Phase 0 PASS（Step 8 两轮复审）；Phase 1 D1-D12 全落地；Phase 2 双向对照无静默偏离；Phase 3 两项 P3 实施级防御登记（LoopGuard 空 backoff 兜底 / `_parse_snapshot` 逐项校验加严），观察级不修；Phase 4 语义达成（无假绿 / fail-closed / 关停不掩盖主异常）。
+- **提交前异构复审（RULE-5，独立 agent 只读重放）**：**PASS-WITH-COMMENTS（0 P1 / 0 P2 / 3 P3）**——E1 八项门禁全复现一致（a02+HM 22 / p060b 38 / golden 25 零 diff / black 355 / lint 3 kept / mypy CI 口径 168·0 / a02 18 / 全量 1811+1）；E2 四项全过（fail-closed / readiness 分支 / p055 兼容 / 回退点可逆）；3 P3 观察级登记（reader GET 无日志、required 默认 fail-open、快照内层 schema 不校验——均为设计声明内行为，留 A-05），见 [CHECKLIST_a_02 §12](CHECKLIST_a_02_service_thread_resilience.md)。
+- **提交**：待用户指令（D8/X8 随同提交闭环）。
+- **状态**：**Step 10 完成（预提交）**；提交后回填 commit/CI 读数关闭批次。
 

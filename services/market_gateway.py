@@ -7,6 +7,8 @@ import random
 from dataclasses import dataclass
 from typing import Protocol
 
+from services.runtime import DEFAULT_BACKOFF, LoopGuard, ThreadHealth
+
 
 @dataclass(frozen=True)
 class Tick:
@@ -77,15 +79,24 @@ def serve(
     bus=None,
     heartbeat_key: str = "p054:market:heartbeat",
     heartbeat_ttl: int = 10,
+    backoff: tuple[float, ...] = DEFAULT_BACKOFF,
+    health: ThreadHealth | None = None,
 ) -> None:
     """hz 循环 + 每帧心跳（G3/D12）；``stop_event.wait`` 可被信号立即唤醒。"""
     import time
 
     interval = 1.0 / hz if hz > 0 else 1.0
+    guard = LoopGuard("market", health, backoff=backoff)
     while not stop_event.is_set():
-        gateway.run_once()
-        if bus is not None:
-            bus.set_key(heartbeat_key, f"{time.time():.3f}", heartbeat_ttl)
+        try:
+            gateway.run_once()
+            if bus is not None:
+                bus.set_key(heartbeat_key, f"{time.time():.3f}", heartbeat_ttl)
+        except Exception as exc:
+            delay = guard.record_error(exc)
+            stop_event.wait(delay)
+            continue
+        guard.record_ok()
         stop_event.wait(interval)
 
 
@@ -149,7 +160,9 @@ def main(argv=None) -> None:  # pragma: no cover - 进程入口
     )
 
 
-def run_embedded(stop_event=None) -> None:  # pragma: no cover - 单机内嵌（trading --with-market）
+def run_embedded(
+    stop_event=None, *, health: ThreadHealth | None = None
+) -> None:  # pragma: no cover - 单机内嵌（trading --with-market）
     """外部给 event 则直接 serve；否则自建 event + 安装信号（改写自 P-054 stub）。"""
     import threading
 
@@ -161,6 +174,7 @@ def run_embedded(stop_event=None) -> None:  # pragma: no cover - 单机内嵌（
             hz=hz,
             bus=bus,
             heartbeat_ttl=int(os.environ.get("P054_MARKET_HEARTBEAT_TTL_SECONDS", "10")),
+            health=health,
         )
         return
     from services.trading_worker import install_stop_handlers
@@ -174,6 +188,7 @@ def run_embedded(stop_event=None) -> None:  # pragma: no cover - 单机内嵌（
         hz=hz,
         bus=bus,
         heartbeat_ttl=int(os.environ.get("P054_MARKET_HEARTBEAT_TTL_SECONDS", "10")),
+        health=health,
     )
 
 

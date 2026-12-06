@@ -6,6 +6,7 @@ import json
 import time
 
 from services.contracts import StreamMessage
+from services.runtime import DEFAULT_BACKOFF, LoopGuard, ThreadHealth
 
 
 class PublisherFailure(RuntimeError):
@@ -23,7 +24,8 @@ class RelayLoop:
         clock=time.time,
         sleep=time.sleep,
         metrics=None,
-        backoff: tuple[float, ...] = (1.0, 2.0, 4.0, 8.0, 16.0, 30.0),
+        backoff: tuple[float, ...] = DEFAULT_BACKOFF,
+        health: ThreadHealth | None = None,
     ) -> None:
         self._store = store
         self._publisher = publisher
@@ -33,6 +35,7 @@ class RelayLoop:
         self._sleep = sleep
         self._metrics = metrics
         self._backoff = backoff
+        self._health = health
         self._failures = 0
         self.last_unsent = 0  # 最近一轮未发送条数（0..batch），供心跳 `<ts>:<int>`（F-D5）
         self.stop = False
@@ -67,14 +70,27 @@ class RelayLoop:
         return int(self._store.purge_outbox(cutoff))
 
     def run(self, stop_event=None) -> None:
+        guard = LoopGuard("relay", self._health, backoff=self._backoff)
         while not (stop_event.is_set() if stop_event is not None else self.stop):
             try:
                 sent = self.run_once()
             except PublisherFailure as exc:
                 _log("relay_publisher_failure", error=str(exc))  # Step 10 实跑修正：不再静默
+                guard.record_error(exc, delay=0.0, log=False)  # run_once 内已退避
                 continue
+            except Exception as exc:
+                delay = guard.record_error(exc)
+                if stop_event is not None:
+                    stop_event.wait(delay)
+                else:
+                    self._sleep(delay)
+                continue
+            guard.record_ok()
             if sent == 0:
-                self._sleep(self._poll_interval)
+                if stop_event is not None:
+                    stop_event.wait(self._poll_interval)
+                else:
+                    self._sleep(self._poll_interval)
 
 
 class ConsumerLoop:
@@ -90,6 +106,8 @@ class ConsumerLoop:
         stream: str = "p054:orders",
         metrics=None,
         clock=time.time,
+        health: ThreadHealth | None = None,
+        backoff: tuple[float, ...] = DEFAULT_BACKOFF,
     ) -> None:
         self._store = store
         self._bus = bus
@@ -98,6 +116,8 @@ class ConsumerLoop:
         self._stream = stream
         self._metrics = metrics
         self._clock = clock
+        self._health = health
+        self._backoff = backoff
         self.stop = False
 
     def run_once(self, *, count: int = 10, autoclaim: bool = False) -> int:
@@ -136,20 +156,22 @@ class ConsumerLoop:
         sleep=time.sleep,
     ) -> None:
         """常驻消费：存活即扇出（G1）；异常不退出（消费者死掉 = 永久不扇出）。"""
+        guard = LoopGuard("consumer", self._health, backoff=self._backoff)
         last_autoclaim = time.monotonic()
         while not (stop_event.is_set() if stop_event is not None else self.stop):
             due = (time.monotonic() - last_autoclaim) >= autoclaim_every
             try:
                 published = self.run_once(count=count, autoclaim=due)
-            except Exception as exc:  # 不退出：记录后短暂退避重试
-                _log("consumer_loop_error", error=repr(exc))
-                sleep(1.0)
+                if due:
+                    last_autoclaim = time.monotonic()
+                if self._bus is not None:
+                    pending = self._bus.stream_pending(self._consumer)
+                    self._bus.set_key(heartbeat_key, f"{int(time.time())}:{pending}", heartbeat_ttl)
+            except Exception as exc:  # 不退出：退避后重试
+                delay = guard.record_error(exc)
+                (stop_event.wait(delay) if stop_event is not None else sleep(delay))
                 continue
-            if due:
-                last_autoclaim = time.monotonic()
-            if self._bus is not None:
-                pending = self._bus.stream_pending(self._consumer)
-                self._bus.set_key(heartbeat_key, f"{int(time.time())}:{pending}", heartbeat_ttl)
+            guard.record_ok()
             if published == 0:
                 (stop_event.wait(poll_interval) if stop_event is not None else sleep(poll_interval))
 

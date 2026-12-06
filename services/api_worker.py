@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import ssl
 import time
@@ -47,8 +48,47 @@ def tls_context_factory(config=None, default_factory=None) -> ssl.SSLContext:
     )
 
 
-def build_heartbeat_reader(settings) -> Callable[[], dict[str, bool]]:
-    """sync Redis 心跳读取器（D10/C-12）：``def`` 端点在线程池执行，可安全阻塞。"""
+def _parse_snapshot(
+    raw: str | None, *, staleness: float, now: float | None = None
+) -> dict[str, dict[str, object]] | None:
+    """解析线程存活快照；坏 JSON / 非 dict / 过期 ts 一律 None（不向探针抛 500）。"""
+    if raw is None:
+        return None
+    try:
+        payload = json.loads(raw)
+        threads = payload["threads"]
+        ts = float(payload["ts"])
+    except (ValueError, TypeError, KeyError):
+        return None
+    if not isinstance(threads, dict):
+        return None
+    current = time.time() if now is None else now
+    if current - ts > staleness:
+        return None
+    result: dict[str, dict[str, object]] = {}
+    for name, state in threads.items():
+        if isinstance(name, str) and isinstance(state, dict):
+            result[name] = dict(state)
+        else:
+            return None
+    return result
+
+
+def _parse_unsent(raw: str | None) -> int | None:
+    """从 ``<ts>:<int>`` 心跳 raw 解析 relay 未发送数；失败返回 None（仅观测）。"""
+    if not raw:
+        return None
+    parts = raw.split(":", 1)
+    if len(parts) != 2:
+        return None
+    try:
+        return int(parts[1])
+    except ValueError:
+        return None
+
+
+def build_heartbeat_reader(settings) -> Callable[[], dict[str, object]]:
+    """sync Redis 心跳读取器（D10/C-12）；增量返回线程快照与 relay_last_unsent。"""
     from services.bus import SyncRedisBus
 
     bus = SyncRedisBus(settings.redis_url)
@@ -64,10 +104,29 @@ def build_heartbeat_reader(settings) -> Callable[[], dict[str, bool]]:
         staleness = float(settings.ready_staleness_seconds)
         return (time.time() - ts) <= staleness
 
-    def read() -> dict[str, bool]:
+    def read() -> dict[str, object]:
+        required = bool(getattr(settings, "threads_snapshot_required", False))
+        try:
+            trading_raw = bus.get_key("p054:trading:heartbeat")
+            consumer_raw = bus.get_key("p054:consumer:heartbeat")
+            snapshot_key = getattr(settings, "threads_snapshot_key", "p054:threads:trading")
+            snapshot_raw = bus.get_key(snapshot_key)
+        except Exception:  # Redis GET 异常 → 全 stale，readiness 503，不向探针抛 500
+            return {
+                "trading": False,
+                "consumer": False,
+                "threads": None,
+                "relay_last_unsent": None,
+                "threads_required": required,
+            }
         return {
-            "trading": _fresh(bus.get_key("p054:trading:heartbeat")),
-            "consumer": _fresh(bus.get_key("p054:consumer:heartbeat")),
+            "trading": _fresh(trading_raw),
+            "consumer": _fresh(consumer_raw),
+            "threads": _parse_snapshot(
+                snapshot_raw, staleness=float(settings.ready_staleness_seconds)
+            ),
+            "relay_last_unsent": _parse_unsent(trading_raw),
+            "threads_required": required,
         }
 
     return read

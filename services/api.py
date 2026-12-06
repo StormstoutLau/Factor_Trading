@@ -7,7 +7,7 @@ import json
 import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -22,6 +22,7 @@ from services.auth import (
 from services.config import ServiceSettings
 from services.contracts import SnapshotDTO, orders_to_dicts
 from services.metrics import Metrics, get_metrics
+from services.runtime import THREAD_STALL_SECONDS
 
 
 def _load_store(settings: ServiceSettings | None):
@@ -32,29 +33,83 @@ def _load_store(settings: ServiceSettings | None):
     return SqliteLedgerStore(settings.sqlite_path, read_only=True)
 
 
-def evaluate_readiness(store, *, heartbeats: dict[str, bool] | None = None) -> tuple[int, dict]:
-    """ready 判定：Redis 心跳 TTL + recovery_state + SQLite 可读（§3.7）。"""
+def _readiness_body(
+    status: str,
+    reasons: list[str],
+    threads: dict[str, dict[str, object]] | None,
+    relay_last_unsent: int | None,
+    *,
+    degraded: bool = False,
+) -> dict:
+    body: dict[str, object] = {"status": status}
+    if status == "ok":
+        body["degraded"] = degraded
+    else:
+        body["reasons"] = reasons
+    if threads is not None:
+        body["threads"] = {
+            name: bool(state.get("alive", True))
+            for name, state in threads.items()
+            if isinstance(state, dict)
+        }
+    if relay_last_unsent is not None:
+        body["relay_last_unsent"] = relay_last_unsent
+    return body
+
+
+def evaluate_readiness(
+    store,
+    *,
+    heartbeats: dict[str, bool] | None = None,
+    threads: dict[str, dict[str, object]] | None = None,
+    relay_last_unsent: int | None = None,
+    threads_required: bool = False,
+) -> tuple[int, dict]:
+    """ready 判定：Redis 心跳 TTL + 线程存活/停滞 + recovery_state + SQLite 可读（§3.7）。"""
     reasons: list[str] = []
     if heartbeats is not None:
         if not heartbeats.get("trading", True):
             reasons.append("stale_trading")
         if not heartbeats.get("consumer", True):
             reasons.append("stale_consumer")
+    if threads_required and threads is None:
+        reasons.append("threads_unavailable")
+    if threads is not None:
+        for name in sorted(threads):
+            state = threads[name] if isinstance(threads[name], dict) else {}
+            if not state.get("alive", True):
+                reasons.append(f"thread_dead:{name}")
+                continue
+            if name == "heartbeat":
+                continue
+            age = state.get("last_ok_age_s")
+            if age is None:
+                age = state.get("uptime_s")
+            age_value = float(age) if isinstance(age, (int, float)) else None
+            if age_value is not None and age_value > THREAD_STALL_SECONDS:
+                reasons.append(f"thread_stalled:{name}")
+
     if store is None:
         reasons.append("db_uninitialized")
-        return 503, {"status": "not_ready", "reasons": reasons}
-    state = store.get_meta("recovery_state")
+        return 503, _readiness_body("not_ready", reasons, threads, relay_last_unsent)
+    state_meta = store.get_meta("recovery_state")
     try:
         store.max_outbox_seq()
     except Exception:  # pragma: no cover - 防御式
         reasons.append("db_unreadable")
-    if state not in ("complete", "degraded_positions"):
+    if state_meta not in ("complete", "degraded_positions"):
         reasons.append("recovery_incomplete")
-    if state == "failed":
+    if state_meta == "failed":
         reasons.append("recovery_failed")
     if reasons:
-        return 503, {"status": "not_ready", "reasons": reasons}
-    return 200, {"status": "ok", "degraded": state == "degraded_positions"}
+        return 503, _readiness_body("not_ready", reasons, threads, relay_last_unsent)
+    return 200, _readiness_body(
+        "ok",
+        reasons,
+        threads,
+        relay_last_unsent,
+        degraded=state_meta == "degraded_positions",
+    )
 
 
 def json_log(event: str, **fields) -> str:
@@ -195,9 +250,24 @@ def create_app(
         from fastapi.responses import JSONResponse
 
         reader = app.state.heartbeat_reader
-        status, body = evaluate_readiness(
-            app.state.store, heartbeats=reader() if reader is not None else None
-        )
+        payload = reader() if reader is not None else None
+        if payload is None:
+            status, body = evaluate_readiness(app.state.store)
+        else:
+            threads_value = payload.get("threads")
+            threads = (
+                cast(dict[str, dict[str, object]], threads_value)
+                if isinstance(threads_value, dict)
+                else None
+            )
+            unsent = payload.get("relay_last_unsent")
+            status, body = evaluate_readiness(
+                app.state.store,
+                heartbeats={key: bool(payload.get(key, True)) for key in ("trading", "consumer")},
+                threads=threads,
+                relay_last_unsent=unsent if isinstance(unsent, int) else None,
+                threads_required=bool(payload.get("threads_required", False)),
+            )
         return JSONResponse(status_code=status, content=body)
 
     @app.get("/api/snapshot", dependencies=[Depends(reader_dep)])

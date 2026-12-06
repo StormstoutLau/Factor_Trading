@@ -29,6 +29,8 @@ class ServiceSettings(BaseModel):
     heartbeat_interval_seconds: float = 1.0
     heartbeat_ttl_seconds: int = 10
     ready_staleness_seconds: float = 3.0
+    threads_snapshot_key: str = "p054:threads:trading"
+    threads_snapshot_required: bool = False
 
     outbox_batch_size: int = 100
     outbox_poll_interval_seconds: float = 0.2
