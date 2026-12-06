@@ -104,6 +104,7 @@ class ConsumerLoop:
         channel: str = "p054:orders:events",
         consumer: str = "trading-1",
         stream: str = "p054:orders",
+        autoclaim_idle_ms: int = 60_000,
         metrics=None,
         clock=time.time,
         health: ThreadHealth | None = None,
@@ -114,6 +115,7 @@ class ConsumerLoop:
         self._channel = channel
         self._consumer = consumer
         self._stream = stream
+        self._autoclaim_idle_ms = autoclaim_idle_ms
         self._metrics = metrics
         self._clock = clock
         self._health = health
@@ -122,7 +124,9 @@ class ConsumerLoop:
 
     def run_once(self, *, count: int = 10, autoclaim: bool = False) -> int:
         if autoclaim:
-            messages = self._bus.autoclaim(consumer=self._consumer, idle_ms=60_000, count=count)
+            messages = self._bus.autoclaim(
+                consumer=self._consumer, idle_ms=self._autoclaim_idle_ms, count=count
+            )
         else:
             messages = self._bus.read(consumer=self._consumer, count=count)
         published = 0

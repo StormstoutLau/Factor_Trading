@@ -88,7 +88,8 @@ def test_p060b_b10a_with_market_thread_wiring(monkeypatch):
     _FakeThread.created = []
     embedded_calls: list[object] = []
 
-    def _embedded(stop_event):
+    def _embedded(stop_event, **kwargs):
+        del kwargs
         embedded_calls.append(stop_event)
 
     monkeypatch.setattr(tw, "install_stop_handlers", lambda event: None)

@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from services.bus import InMemoryBus, InMemoryBusAdapter, SyncRedisBus
+from services.config import LoopSettings
 from services.outbox_relay import ConsumerLoop, RelayLoop
 from services.runtime import LoopGuard, ThreadHealth
 
@@ -37,19 +38,49 @@ def assemble(
     store,
     bus=None,
     metrics=None,
-    batch: int = 100,
-    poll_interval: float = 0.2,
+    batch: int | None = None,
+    poll_interval: float | None = None,
     health: ThreadHealth | None = None,
+    settings: LoopSettings | None = None,
 ) -> WorkerComponents:
-    """装配 relay/consumer（F-A4）：gateway.start() 由调用方先执行（写 recovery/initial_cash meta）。"""
+    """装配 relay/consumer（F-A4）：gateway.start() 由调用方先执行（写 recovery/initial_cash meta）。
+
+    解析顺序（D4 None 哨兵）：显式参数 > ``settings`` > 基线默认；``bus is None`` 时按
+    settings 的 stream 建内存 bus（D7：bus 是 stream 真值源，调用方须同源构造）。
+    """
     if bus is None:
-        bus = InMemoryBusAdapter(InMemoryBus())
+        stream = settings.orders_stream_key if settings is not None else "p054:orders"
+        bus = InMemoryBusAdapter(InMemoryBus(), stream=stream)
     if health is None:
         health = ThreadHealth()
-    relay = RelayLoop(
-        store, bus, batch=batch, poll_interval=poll_interval, metrics=metrics, health=health
+    resolved_batch = (
+        batch
+        if batch is not None
+        else (settings.outbox_batch_size if settings is not None else 100)
     )
-    consumer = ConsumerLoop(store, bus, metrics=metrics, health=health)
+    resolved_poll = (
+        poll_interval
+        if poll_interval is not None
+        else (settings.outbox_poll_interval_seconds if settings is not None else 0.2)
+    )
+    relay = RelayLoop(
+        store,
+        bus,
+        batch=resolved_batch,
+        poll_interval=resolved_poll,
+        metrics=metrics,
+        health=health,
+    )
+    consumer = ConsumerLoop(
+        store,
+        bus,
+        channel=settings.orders_channel if settings is not None else "p054:orders:events",
+        consumer=settings.consumer_name if settings is not None else "trading-1",
+        stream=settings.orders_stream_key if settings is not None else "p054:orders",
+        autoclaim_idle_ms=settings.autoclaim_idle_ms if settings is not None else 60_000,
+        metrics=metrics,
+        health=health,
+    )
     return WorkerComponents(
         store=store, gateway=gateway, relay=relay, consumer=consumer, bus=bus, health=health
     )
@@ -105,13 +136,6 @@ def start_threads(
 def _env_f(name: str, default: float) -> float:
     try:
         return float(os.environ.get(name, default))
-    except ValueError:
-        return default
-
-
-def _env_i(name: str, default: int) -> int:
-    try:
-        return int(os.environ.get(name, default))
     except ValueError:
         return default
 
@@ -212,8 +236,8 @@ def main(argv=None) -> None:  # pragma: no cover - 进程入口（env 直读，�
     stop_event = threading.Event()
     install_stop_handlers(stop_event)
 
-    sqlite_path = os.environ.get("P054_SQLITE_PATH", "live_ledger.db")
-    store = SqliteLedgerStore(sqlite_path)
+    settings = LoopSettings.from_env()
+    store = SqliteLedgerStore(str(settings.sqlite_path))
     event_log = EventLog(log_path="events.jsonl")
     adapter = TerminalChannelAdapter(
         os.environ.get("P054_ORDER_CSV", "orders.csv"),
@@ -230,32 +254,35 @@ def main(argv=None) -> None:  # pragma: no cover - 进程入口（env 直读，�
     )
     gateway.start()
     bus = (
-        InMemoryBusAdapter(InMemoryBus())
+        InMemoryBusAdapter(InMemoryBus(), stream=settings.orders_stream_key)
         if args.bus == "fake"
-        else SyncRedisBus(os.environ.get("P054_REDIS_URL", "redis://127.0.0.1:6379/0"))
+        else SyncRedisBus(
+            settings.redis_url,
+            stream_key=settings.orders_stream_key,
+            group=settings.consumer_group,
+        )
     )
     components = assemble(
         gateway=gateway,
         store=store,
         bus=bus,
-        batch=_env_i("P054_OUTBOX_BATCH_SIZE", 100),
-        poll_interval=_env_f("P054_OUTBOX_POLL_INTERVAL_SECONDS", 0.2),
         health=ThreadHealth(),
+        settings=settings,
     )
     health = getattr(components, "health", None)
     heartbeat = Heartbeat(
         bus,
-        interval=_env_f("P054_HEARTBEAT_INTERVAL_SECONDS", 1.0),
-        ttl=_env_i("P054_HEARTBEAT_TTL_SECONDS", 10),
+        interval=settings.heartbeat_interval_seconds,
+        ttl=settings.heartbeat_ttl_seconds,
         value_provider=lambda: f"{int(time.time())}:{components.relay.last_unsent}",
         health=health,
-        snapshot_key=os.environ.get("P054_THREADS_SNAPSHOT_KEY", "p054:threads:trading"),
+        snapshot_key=settings.threads_snapshot_key,
     )
     threads = start_threads(components, stop_event=stop_event, heartbeat=heartbeat)
     if args.with_market:
         from services.market_gateway import run_embedded
 
-        market_kwargs = {"health": health} if health is not None else {}
+        market_kwargs = {"health": health, "settings": settings}
         market_thread = threading.Thread(
             target=run_embedded,
             args=(stop_event,),

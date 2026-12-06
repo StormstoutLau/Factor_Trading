@@ -14,9 +14,9 @@
 
 | 项 | 值 | 证据 |
 |----|----|------|
-| HEAD | `2323241`（A-01c） | `git rev-parse HEAD`（E1，2026-12-06 更新） |
-| 分支同步 | `master` 与 `origin/master` 同一提交 `2323241`；CI run `47621654504` 四 job success | `git rev-parse HEAD origin/master`（E1） |
-| 工作区 | 干净（A-02 已提交 `69430df` 并推送；CI run `47651776661` 四 job 全绿） | `git status --short`（E1，2026-12-06） |
+| HEAD | `6a4e197`（A-02 批次关闭） | `git rev-parse HEAD`（E1，2026-12-07 更新） |
+| 分支同步 | `master` 与 `origin/master` 同一提交 `6a4e197`；CI run `47651776661` 四 job success | `git rev-parse HEAD origin/master`（E1） |
+| 工作区 | A-05 未提交（5 生产文件 + 2 测试文件改动 + 四文档/新测试/PROGRESS/CHANGELOG），零未跟踪杂物 | `git status --short`（E1，2026-12-07） |
 
 ### 1.2 测试状态
 
@@ -24,14 +24,16 @@
 >
 > **2026-12-06 A-02 Step 9 实测（代码未提交）**: 全量 **1811 passed + 1 skipped**（216.08s）/ collect **1812** / 新文件 `test_a02_thread_resilience` **14** / `-k a02` **18**（14 新增 + 4 既有同名匹配）/ `-k p060b` **38** / HM **8** / `-k golden` **25**（零 diff）/ mypy **168 files 0** / black **355 unchanged** / lint-imports **3 kept** / `uv lock --check` exit 0 / `NUMBA_DISABLE_JIT` **80 passed** / `verify_p015` **28 断言 + 1 豁免** 全 PASS。
 >
-> 演进：P-014 收口 635 passed / 71 文件 → A-01a → A-01b1（`-k a01a` 11、`-k a01b` 13）→ A-01b2（collect 1742 → 收尾轻批 1748）→ A-01b3（collect 1776）→ A-01c（collect 1798）→ A-02（collect 1812，未提交）。U-001/U-005 已关闭。
+> **2026-12-07 A-05 Step 9 实测（代码未提交）**: 全量 **1819 passed + 1 skipped**（终态复跑 162.57s）/ collect **1820** / 新文件 `test_a05_service_config_wiring` **8** / `-k a05` **11**（8 新增 + 3 既有同名匹配）/ `-k p060b` **38** / HM **8** / service 子集 **25** / `-k golden` **25**（零 diff）/ mypy **168 files 0** / black **356 unchanged** / lint-imports **3 kept** / `uv lock --check` exit 0 / `NUMBA_DISABLE_JIT` **80 passed** / `verify_p015` **28 断言 + 1 豁免** 全 PASS（B4 `G2.qty max|Δ|=5.821e-11`、`I5 offset=-10000.000000` 与 APPENDIX §2 一致）。
+>
+> 演进：P-014 收口 635 passed / 71 文件 → A-01a → A-01b1（`-k a01a` 11、`-k a01b` 13）→ A-01b2（collect 1742 → 收尾轻批 1748）→ A-01b3（collect 1776）→ A-01c（collect 1798）→ A-02（collect 1812）→ A-05（collect 1820，未提交）。U-001/U-005 已关闭。
 
 | 场景 | 结果 | 证据 |
 |------|------|------|
-| 全量（`MPLBACKEND=Agg`） | `1797 passed, 1 skipped`；1 skip 为 numba 未安装时的模块级 `importorskip`（CI 侧同形） | E1，2026-12-06 |
-| golden | `-k golden` 25 passed（`tests/golden/` 零 diff；较 A-01b3 的 24 + a01c T-12 例名匹配） | E1 |
+| 全量（`MPLBACKEND=Agg`） | `1819 passed, 1 skipped`（A-05 Step 9 终态复跑）；1 skip 为 numba 未安装时的模块级 `importorskip`（CI 侧同形） | E1，2026-12-07 |
+| golden | `-k golden` 25 passed（`tests/golden/` 零 diff） | E1 |
 | `NUMBA_DISABLE_JIT=1` | reference-diff + a01a + a01b + a01b3 + a01c = 80 passed | E1 |
-| 远端 CI | run `47621654504`：`test (3.11)` 3m13s / `test (3.12)` 6m4s / `lock-check` 7s / `arch-check` 47s，四 job 全绿（仅 Node.js 20 deprecation 通告） | E1，2026-12-06 |
+| 远端 CI | run `47651776661`：`test (3.12)` 6m15s / `test (3.11)` 5m53s / `lock-check` 7s / `arch-check` 49s，四 job 全绿（A-02 收口；A-05 提交后复测） | E1，2026-12-06 |
 
 > **历史快照（P-014，2026-11-10）**：635 passed / black 172 / mypy 0（36 files）/ 71 测试文件 / golden 7 条 / CI run `42791704254` 三版本各 628 passed + 1 skipped。默认 matplotlib 后端（未设 `MPLBACKEND`）的 Tk 初始化问题见 U-001 历史记录与 [RESEARCH_env_normalization.md](RESEARCH_env_normalization.md) §1.1。
 
@@ -256,7 +258,7 @@
 | A-02 | **P1** | 守护线程容错 + 存活监控 + readiness（relay/consumer/market） | P1-2 | — | done（2026-12-06，Step 1-10 完成：`services/runtime.py`（仅 stdlib）+ 6 服务文件 + 14 新测试；全量 **1811+1** / collect **1812** / mypy **168·0** / black **355**；ADD 四阶段审计 + 提交前异构复审 pass；**代码+文档待同提交**，详见 §3.147 与 [CHECKLIST_a_02](CHECKLIST_a_02_service_thread_resilience.md)） |
 | A-03 | **P1** | 打包声明补全 + 安装态 CI（`import live/services/...`） | P1-3 | — | pending |
 | A-04 | P2 | 依赖分层修正 + 死依赖清理（复核降级：celery/sqlalchemy/pymysql/psycopg2 零导入） | P1-4 | 与 A-03 可合批 | pending |
-| A-05 | P2 | 服务配置贯通（bus/loop/settings；stream/group/channel/autoclaim） | P2-1 / P2-2 | A-02 | pending |
+| A-05 | P2 | 服务配置贯通（bus/loop/settings；stream/group/channel/autoclaim） | P2-1 / P2-2 | A-02 | done（2026-12-07，Step 1-10 完成：`LoopSettings` 分层 + `SyncRedisBus(stream_key, group)` + `ConsumerLoop.autoclaim_idle_ms` + `assemble(settings)` None 哨兵 + market 接线；全量 **1819+1** / collect **1820** / `-k a05` **11** / mypy **168·0** / black **356**；ADD 四阶段审计 + 提交前异构复审 pass；**代码+文档待同提交**，详见 §3.148 与 [CHECKLIST_a_05](CHECKLIST_a_05_service_config_wiring.md)） |
 | A-06 | P3 | `stream_pending` 计数上限修正（>10k 积压；复核降级：仅监控读数） | P2-2 | A-05 | pending |
 | A-07 | P2 | 只读快照权益估值（`equity = cash + Σ(qty×last)`） | P2-3 | — | pending |
 | A-08 | P2 | 订单广播 gap 语义（慢消费者不静默丢单） | P2-4 | — | pending |
@@ -4069,4 +4071,20 @@ L2 两项 + L4 全部落地 → P-011 golden 全局基线 → P-011 统计规范
 - **提交前异构复审（RULE-5，独立 agent 只读重放）**：**PASS-WITH-COMMENTS（0 P1 / 0 P2 / 3 P3）**——E1 八项门禁全复现一致（a02+HM 22 / p060b 38 / golden 25 零 diff / black 355 / lint 3 kept / mypy CI 口径 168·0 / a02 18 / 全量 1811+1）；E2 四项全过（fail-closed / readiness 分支 / p055 兼容 / 回退点可逆）；3 P3 观察级登记（reader GET 无日志、required 默认 fail-open、快照内层 schema 不校验——均为设计声明内行为，留 A-05），见 [CHECKLIST_a_02 §12](CHECKLIST_a_02_service_thread_resilience.md)。
 - **提交**：`69430df`（15 文件，+2989/−63）推送至 `origin/master`（`c0920e3..69430df`）；CI run **47651776661** 四 job 全绿——`test (3.12)` 6m15s / `test (3.11)` 5m53s / `lock-check` 7s / `arch-check` 49s；D8/X8 闭环，验收统计 63/63 全通过。
 - **状态**：**A-02 批次关闭**——Spec Workflow 十步 + ADD 四阶段审计 + 提交前异构复审（0 P1/0 P2/3 P3 观察级登记）+ 提交 + CI 全链闭环。3 项 P3 观察留 A-05 观测增强（reader GET 日志 / required 显式启用 / 快照内层 schema 校验）。
+
+### 3.148 A-05 服务配置贯通（bus/loop/settings；stream/group/channel/autoclaim）（2026-12-07）
+
+- **触发**：用户「开A 05」；沿用 `SPEC_PROCESS` v1.7.4 十步；架构审计 P2-1/P2-2 立项（§1.4.1 A-05）；依赖 A-02 关闭。
+- **范围**：5 生产文件（[config.py](../services/config.py) 拆 `LoopSettings`（21 字段基类，`from_env -> Self`）+ `ServiceSettings(LoopSettings)` / [bus.py](../services/bus.py) `SyncRedisBus(stream_key, group)` + `_group_ready: set[str]` + `_ensure_group(stream)` + 7 处字面量清零 / [outbox_relay.py](../services/outbox_relay.py) `ConsumerLoop.autoclaim_idle_ms` / [trading_worker.py](../services/trading_worker.py) `assemble` None 哨兵 + `main` 同源装配 + 删 `_env_i` / [market_gateway.py](../services/market_gateway.py) `_build_from_env(settings=)` + `run_embedded(settings=)`）+ 测试（新增 [test_a05](../tests/test_a05_service_config_wiring.py) T-A05-01..08 共 212 行 + p060b `_embedded(**kwargs)` 微调 +2/−1）+ 四文档 + PROGRESS/CHANGELOG。生产 diff **+143/−81**。
+- **语义**：
+  - 配置贯通：`P054_ORDERS_STREAM_KEY` / `P054_CONSUMER_GROUP` / `P054_CONSUMER_NAME` / `P054_AUTOCLAIM_IDLE_MS` / `P054_OUTBOX_BATCH_SIZE` / `P054_ORDERS_CHANNEL` / `P054_MARKET_*` 等由 trading/market 实际读取（修复 E2 探针实证的「配置无效」：custom stream 消息 `run_once` 0 → 1）。
+  - 分层：trading/market 走无鉴权 `LoopSettings.from_env()`，`P054_API_KEY` 对其仍非必需；API 侧 `ServiceSettings` 字段/env 名/validators 逐字不变。
+  - bus 真值源（D7）：`main` 单一 settings 同源构造 bus 与 assemble；显式流 `stream_add/read` 各自建组，`ack/autoclaim/pending` 恒用实例流；非默认流消费须独立 bus 实例（DESIGN §4.3 约束）。
+  - 行为收紧：非法数值 env（如 `P054_OUTBOX_BATCH_SIZE=abc`）由静默默认改启动 `ValidationError`；`P054_MARKET_SOURCE` 校验但不消费（O-A05-2）；`stream_pending` 10k 上限不动（A-06）；心跳 key 不参数化（D9）。
+- **TDD 证据**：S1 红 **1 error**（`ImportError: LoopSettings`；既有 service 子集 30 passed）→ S2 T-A05-08 **1** → S3 T-A05-01 **1**（p060b bus 7）→ S4/S5 新文件 **8 passed**（首跑 1 失败为测试自身 `bus._stream` 误用，改 `.stream` 后全绿）。
+- **门禁实测**：collect **1812 → 1820** / 全量 **1819 passed + 1 skipped**（终态复跑 162.57s）/ `-k a05` **11** / `-k p060b` **38** / HM **8** / service 子集 **25** / `-k golden` **25**（零 diff）/ mypy **168 files 0** / black **356** / lint-imports **3 kept** / `uv lock --check` exit 0 / `NUMBA_DISABLE_JIT` **80 passed** / P-015 **28 断言 + 1 豁免**（B4 `G2.qty max|Δ|=5.821e-11`、`I5 offset=-10000.000000` 与 APPENDIX §2 一致）/ 导入 smoke exit 0。执行注：全量与 collect 并发曾触发 MemoryError（环境内存压力），串行后全绿。
+- **ADD 四阶段审计**：Phase 0 PASS（Step 8 两轮复审，0 P1/0 P2/8 P3 全处置）；Phase 1 D1-D10 全落地；Phase 2 双向对照无静默偏离（2 项实施级 P3 登记：测试骨架 `bus._stream`→`.stream` 属性口径 / §10「22 字段」笔误更正 21）；Phase 3 行为收紧 5 项均设计声明内（fail-fast / 显式流 ack 边界 / 10k 留 A-06 / market_source / 心跳 key）；Phase 4 语义达成（配置贯通 + 默认零漂移 T-A05-07 + 无假绿）。
+- **提交前异构复审（RULE-5，独立 agent 只读重放）**：**PASS-WITH-COMMENTS（0 P1 / 0 P2 / 1 P3）**——E1 11 项门禁全复现一致（含全量重放 1819+1 / 164.25s）；E3 静态对照全过（bus 零字面量 / main 同源 / config 字段逐字相等 / 文档读数一致）；1 P3 已补注（X5 grep 口径漏列 `InMemoryBusAdapter` 既有默认），见 [CHECKLIST_a_05 §12](CHECKLIST_a_05_service_config_wiring.md)。
+- **提交**：待用户「提交」指令（四文档 + 7 代码/测试文件 + PROGRESS/CHANGELOG 拟同提交；§13 统计 42/62，余 20 项为提交验证项）。
+- **状态**：**Step 1-10 完成，待提交收口**。未决承接：O-A05-1..5 观察项记录不实现；A-06（stream_pending >10k）/ A-18（产物路径）/ A-19（键前缀）后续批次。
 

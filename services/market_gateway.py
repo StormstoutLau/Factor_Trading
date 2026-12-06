@@ -5,9 +5,12 @@ from __future__ import annotations
 import os
 import random
 from dataclasses import dataclass
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from services.runtime import DEFAULT_BACKOFF, LoopGuard, ThreadHealth
+
+if TYPE_CHECKING:
+    from services.config import LoopSettings
 
 
 @dataclass(frozen=True)
@@ -100,18 +103,24 @@ def serve(
         stop_event.wait(interval)
 
 
-def _build_from_env(channel: str | None = None):
-    """从 env 构造（gateway, hz, bus）；CLI 覆盖由 main 处理。"""
+def _build_from_env(channel: str | None = None, *, settings: LoopSettings | None = None):
+    """从 env 构造（gateway, hz, bus）；CLI 覆盖由 main 处理。settings 优先（A-05 D6）。"""
     from services.bus import SyncRedisBus
 
-    redis_url = os.environ.get("P054_REDIS_URL", "redis://127.0.0.1:6379/0")
-    symbols = tuple(
-        s.strip()
-        for s in os.environ.get("P054_MARKET_SYMBOLS", "600000.SH").split(",")
-        if s.strip()
-    )
-    hz = float(os.environ.get("P054_MARKET_TICK_HZ", "2.0"))
-    resolved_channel = channel or os.environ.get("P054_MARKET_CHANNEL", "p054:market")
+    if settings is not None:
+        redis_url = settings.redis_url
+        symbols = settings.market_symbols or ("600000.SH",)
+        hz = settings.market_tick_hz
+        resolved_channel = channel or settings.market_channel
+    else:
+        redis_url = os.environ.get("P054_REDIS_URL", "redis://127.0.0.1:6379/0")
+        symbols = tuple(
+            s.strip()
+            for s in os.environ.get("P054_MARKET_SYMBOLS", "600000.SH").split(",")
+            if s.strip()
+        )
+        hz = float(os.environ.get("P054_MARKET_TICK_HZ", "2.0"))
+        resolved_channel = channel or os.environ.get("P054_MARKET_CHANNEL", "p054:market")
     bus = SyncRedisBus(redis_url)
     gateway = MarketGateway(SyntheticSource(symbols, hz=hz), bus, channel=resolved_channel)
     return gateway, hz, bus
@@ -161,13 +170,13 @@ def main(argv=None) -> None:  # pragma: no cover - 进程入口
 
 
 def run_embedded(
-    stop_event=None, *, health: ThreadHealth | None = None
+    stop_event=None, *, health: ThreadHealth | None = None, settings: LoopSettings | None = None
 ) -> None:  # pragma: no cover - 单机内嵌（trading --with-market）
     """外部给 event 则直接 serve；否则自建 event + 安装信号（改写自 P-054 stub）。"""
     import threading
 
     if stop_event is not None:
-        gateway, hz, bus = _build_from_env()
+        gateway, hz, bus = _build_from_env(settings=settings)
         serve(
             stop_event,
             gateway=gateway,
@@ -181,7 +190,7 @@ def run_embedded(
 
     event = threading.Event()
     install_stop_handlers(event)
-    gateway, hz, bus = _build_from_env()
+    gateway, hz, bus = _build_from_env(settings=settings)
     serve(
         event,
         gateway=gateway,
