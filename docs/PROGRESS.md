@@ -14,13 +14,13 @@
 
 | 项 | 值 | 证据 |
 |----|----|------|
-| HEAD | `e78e581`（A-01b2 收尾轻批；A-01b3 尚未提交） | `git rev-parse HEAD`（E1，2026-12-05 更新） |
-| 分支同步 | `master` 与 `origin/master` 同一提交 `e78e581`；A-01b3 为本地未提交改动 | `git rev-parse HEAD origin/master`（E1） |
-| 工作区（A-01b3 实施中） | 10 个文件修改 + 5 个新文件（4 文档 + 1 测试），未提交 | `git status --short`（E1） |
+| HEAD | `cc282b4`（A-01b3） | `git rev-parse HEAD`（E1，2026-12-06 更新） |
+| 分支同步 | `master` 与 `origin/master` 同一提交 `cc282b4`；CI run `47510107947` 四 job success | `git rev-parse HEAD origin/master`（E1） |
+| 工作区 | 干净（A-01b3 已提交；本批关闭为纯文档提交） | `git status --short`（E1） |
 
 ### 1.2 测试状态
 
-> **2026-12-05 终态基线（A-01b3 实测，未提交）**: 全量 **1775 passed + 1 skipped**（166.21s）/ collect **1776** / black **352 unchanged** / mypy **167 files 0 errors** / lint-imports 3 kept / `uv lock --check` exit 0 / **170 个测试文件** / `-k golden` **24**（22 基线 + 2 子串，`tests/golden/` 零 diff）/ `-k a01b` **78** / `NUMBA_DISABLE_JIT` **58 passed** / `verify_p015` **28 断言 + 1 豁免** 全 PASS。CI 待提交后跑。
+> **2026-12-06 终态基线（A-01b3 实测 + CI 收口）**: 全量 **1775 passed + 1 skipped**（166.21s）/ collect **1776** / black **352 unchanged** / mypy **167 files 0 errors** / lint-imports 3 kept / `uv lock --check` exit 0 / **170 个测试文件** / `-k golden` **24**（22 基线 + 2 子串，`tests/golden/` 零 diff）/ `-k a01b` **78** / `NUMBA_DISABLE_JIT` **58 passed** / `verify_p015` **28 断言 + 1 豁免** 全 PASS / CI run `47510107947` 四 job（`test (3.11)` / `test (3.12)` / `lock-check` / `arch-check`）全绿。
 >
 > 演进：P-014 收口 635 passed / 71 文件 → A-01a → A-01b1（`-k a01a` 11、`-k a01b` 13）→ A-01b2（collect 1742 → 收尾轻批 1748）→ A-01b3（collect 1776）。U-001/U-005 已关闭。
 
@@ -29,7 +29,7 @@
 | 全量（`MPLBACKEND=Agg`） | `1775 passed, 1 skipped`；1 skip 为 numba 未安装时的模块级 `importorskip`（CI 侧同形） | E1，2026-12-05 |
 | golden | `-k golden` 24 passed（22 基线 + 2 例名含子串）；`tests/golden/` 零 diff | E1 |
 | `NUMBA_DISABLE_JIT=1` | reference-diff + a01a + a01b + a01b3 = 58 passed | E1 |
-| 远端 CI | 本批未提交；上一批 `47487497896`（A-01b2）四 job 全绿 | E1 |
+| 远端 CI | run `47510107947`：`arch-check` 47s / `lock-check` 10s / `test (3.11)` 4m24s / `test (3.12)` 6m9s，四 job 全绿（仅 Node.js 20 deprecation 通告） | E1，2026-12-06 |
 
 > **历史快照（P-014，2026-11-10）**：635 passed / black 172 / mypy 0（36 files）/ 71 测试文件 / golden 7 条 / CI run `42791704254` 三版本各 628 passed + 1 skipped。默认 matplotlib 后端（未设 `MPLBACKEND`）的 Tk 初始化问题见 U-001 历史记录与 [RESEARCH_env_normalization.md](RESEARCH_env_normalization.md) §1.1。
 
@@ -4027,5 +4027,13 @@ L2 两项 + L4 全部落地 → P-011 golden 全局基线 → P-011 统计规范
 - **TDD 证据**：S1 新文件 **27 failed / 1 passed**（T-16 默认零漂移先绿）、既有三文件 **4 failed / 54 passed**；S2a（C1-C3）t09/t10/t13 **8 passed**；S2b+C7 后全绿。
 - **门禁实测**：collect **1776**（1748 + 28）/ 全量 **1775 passed + 1 skipped**（166.21s）/ `-k a01b` **78** / `-k golden` **24** / mypy **167 files 0** / black **352** / lint-imports **3 kept / 0 broken** / `uv lock --check` exit 0 / `NUMBA_DISABLE_JIT` **58 passed** / `verify_p015` **28 断言 + 1 豁免** 全 PASS。
 - **零漂移**：golden 零重录；P-015 §2 逐行一致（`SECTION2_ROWS_IDENTICAL`）；cross-engine 5 例含在全量中通过。
-- **状态**：十步完成，**未提交**（等用户指令）；CHECKLIST 全部 ✅，残留 0 P1/0 P2。
+- **状态**：十步完成；已提交 `cc282b4` 并推送（见 §3.145）；CHECKLIST 全部 ✅，残留 0 P1/0 P2。
+
+### 3.145 A-01b3 提交推送与批次关闭（2026-12-06）
+
+- **触发**：用户「提交推送」→「等 CI 结果」→「把 CI run 号回填…单独一个 docs 提交关闭批次」。
+- **提交**：`cc282b4`（15 文件，+1629/−32）推送至 `origin/master`（`e78e581..cc282b4`）；含生产 3 / 测试 4 / 文档 8（4 份新文档）。
+- **CI**：run **47510107947** 四 job 全绿——`test (3.11)` 4m24s / `test (3.12)` 6m9s / `lock-check` 10s / `arch-check` 47s（仅 Node.js 20 deprecation 通告，与本批无关）。
+- **收尾**：CHECKLIST X7/§11 未取证项闭合（远端 CI 标 E1），§5 补 G17 CI 行；PROGRESS §1.1/§1.2 快照更新至 `cc282b4` + run `47510107947`。
+- **状态**：**A-01b3 批次关闭**——Spec Workflow 十步 + 提交 + CI 全链闭环。
 

@@ -2,7 +2,7 @@
 
 > **批次**：A-01b3
 > **日期**：2026-12-05
-> **状态**：**完成（已同提交）**——门禁全绿、文档回填完毕、D8/X7 已勾选。Step 8 复审 0 P1 / 6 P2 / 9 P3 已回写（§10）。
+> **状态**：**批次关闭**——提交 `cc282b4`，CI run `47510107947` 四 job 全绿；门禁全绿、文档回填完毕、D8/X7 已勾选。Step 8 复审 0 P1 / 6 P2 / 9 P3 已回写（§10）。
 > **上游**：[RESEARCH](RESEARCH_a_01b3_v3_execution_price_open.md) / [DESIGN](DESIGN_a_01b3_v3_execution_price_open.md) / [IMPL](IMPL_a_01b3_v3_execution_price_open.md)
 > **基线**：`e78e581`；collect 1748；全量 1747 passed + 1 skipped；golden 22 用例零重录；mypy 167 files 0；black 351 unchanged。
 
@@ -92,6 +92,7 @@
 | G14 | B1-B5 `export_case.py` | exit 0；meta `spec_version=1.3` | **B1-B5 exit 0；meta 1.3** |
 | G15 | B1-B5 `run_vectorbt.py` | exit 0；数值不变 | **B1-B5 exit 0；读数不变** |
 | G16 | `verify_p015.py ... --report docs/APPENDIX_p015_external_calibration.md` | 28+1，零失败 | **28 断言 0 失败 + 1 豁免**；`.generated.md` §2 逐行一致后删除 |
+| G17 | 远端 CI（push `cc282b4`） | 四 job 全绿 | run **47510107947**：`test (3.11)` 4m24s / `test (3.12)` 6m9s / `lock-check` 10s / `arch-check` 47s |
 
 > G5 提醒：`-k a01b` 是子串匹配，新文件 `test_a01b3...` 会被计入，故总数应为 **50 + 新增项**；A-01b1/A-01b2 的 11/50/37 基线只在排除 a01b3 的口径下可比。Step 9 记录两种口径，不以 `-k` 总数反推（RULE-2）。
 
@@ -179,7 +180,7 @@
 | X4 内核零改动 | `git diff -U0 core/engine_v3_vector.py` | hunk 仅 43/50/57/94/105/471/560/704/757 区域，**无** `_rebalance_kernel`/`_trade_cost`/`ref_rebalance_kernel` 行 | git diff 输出 | E1/E2 |
 | X5 声明真实 | T-11 + T-12 + T-14 | schema 1.3 恰 15 键；5 组合派生正确 | 测试 + `_generate_results` | E1 |
 | X6 P-015 不模拟未验证语义 | T-14 + G16 | open CaseSpec/open meta 均 `NotImplementedError`；close 28+1 | 测试 / APPENDIX | E1 |
-| X7 文档代码同提交 | `git status --short` | 10 改 + 5 新增（4 文档 + 1 测试），**未提交** | git status | E2（待提交） |
+| X7 文档代码同提交 | `git show --stat cc282b4` | 15 文件同提交（10 改 + 5 新增） | commit `cc282b4` | E1 |
 | D1 默认零漂移 | G1 + G8 | 1775+1；golden 零 diff | §5 | E1 |
 | D2 open 全链生效 | T-02/T-04/T-05/T-06/T-07 | 28 项全绿 | 测试 | E1 |
 | D3 fail-fast | T-08/T-09/T-10 | 见 X3 | 测试 | E1 |
@@ -192,4 +193,4 @@
 | DOC1-DOC9 | 人工核对 | 四文档 + APPENDIX/CALIBER/PROGRESS/CHANGELOG 已更新 | 本次 diff | E2 |
 | 架构/依赖 | G11 + G12 | 3 kept；lock exit 0 | §5 | E1 |
 
-> 未取证项：远端 CI（未提交，E3→待提交后补）。
+> 未取证项：无。远端 CI 已补齐——run `47510107947` 四 job 全绿（E1，见 G17）。
