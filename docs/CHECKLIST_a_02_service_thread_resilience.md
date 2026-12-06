@@ -2,7 +2,7 @@
 
 > **批次**：A-02（架构审计 P1）
 > **日期**：2026-12-06
-> **状态**：Step 10 完成（ADD 四阶段审计 + 取证矩阵定稿 + PROGRESS/CHANGELOG 回填 + 提交前异构复审）；**待用户提交指令**（D8/X8 随同提交闭环）。
+> **状态**：**批次关闭**——Step 10 完成 + D8/X8 闭环（commit `69430df` 推送，CI run `47651776661` 四 job 全绿）；验收统计 63/63 全通过。
 > **上游**：[RESEARCH](RESEARCH_a_02_service_thread_resilience.md) / [DESIGN](DESIGN_a_02_service_thread_resilience.md) / [IMPL](IMPL_a_02_service_thread_resilience.md)
 > **基线**：`c0920e3`；collect 1798；`-k p060b` 38；全量 1797 passed + 1 skipped（A-01c 收口）；mypy 167 files 0；black 353；lint-imports 3 kept。
 > **目标终态**：collect 约 **1812-1816**；mypy **168 files 0**；black 约 **355**；p060b **38** / HM **8** / golden **25** 不变；lint-imports **3 kept**；`uv lock --check` exit 0；NUMBA 子集 **80**。
@@ -31,7 +31,7 @@
 - [x] **D5** `shutdown` 返回卡死线程名；`main` 卡死/关停异常时退出码 1；`run_main_loop` 巡检 fail-fast。
 - [x] **D6** 既有心跳 `<ts>:<int>` 格式、p055 8 例、p060b 38 例、HM 8 例全部兼容；无新依赖。
 - [x] **D7** 全门禁绿（§5）；红→绿两读数入档（§6）。
-- [ ] **D8** 四文档 + PROGRESS/CHANGELOG 同提交（§7）；A-01 行 `partial`→`done` 文档债同时处理。
+- [x] **D8** 四文档 + PROGRESS/CHANGELOG 同提交（§7）；A-01 行 `partial`→`done` 文档债同时处理。读数：commit `69430df`（15 文件，+2989/−63）同提交；CI run `47651776661` 四 job 全绿。
 - [x] **D9** 新增 `services/runtime.py` 仅 stdlib；lint-imports 3 kept；mypy 168 files 0。
 - [x] **D10** 派生需求已登记（DESIGN §4.4 六项）且随 T-A02 验收；回退点（IMPL §6）完整可逆、接口-回退绑定齐全。
 
@@ -128,7 +128,7 @@
 - [x] **X5** `shutdown` 校验 `is_alive` 并返回卡死；`main` 非零退出（T-A02-11）。
 - [x] **X6** `threads_snapshot_required` 默认 False；滚动升级不误红（T-A02-10）。
 - [x] **X7** 无新第三方依赖；`services/runtime.py` 仅 stdlib；lint-imports 3 kept（G11）。
-- [ ] **X8** 文档与代码同提交；CHANGELOG 明示行为变更；A-01 状态债关闭（§7）。
+- [x] **X8** 文档与代码同提交；CHANGELOG 明示行为变更；A-01 状态债关闭（§7）。读数：commit `69430df` 15 文件同提交（CHANGELOG Added/Changed 各一条明示 readiness 503/退出码行为变更；PROGRESS §1.4.1 A-01 → done）；CI run `47651776661` 四 job 全绿。
 - [x] **X9** 无未取证的 ✅；Step 9 红→绿两读数真实入档（§6）。
 
 ---
@@ -199,12 +199,12 @@
 | X4 / D6 兼容 | G5/G6 | **38 passed** / **8 passed** | p060b/HM | E1 |
 | D7 / D9 门禁 | G1-G15 | G1 **1811+1**；G3 **1812**；G7 **25**；G9 **168·0**；G10 **355**；G11 **3 kept**；G12 **0**；G13 **80**；G14 **28+1**；G15 **0** | §5 | E1 |
 | C1-C8 | git diff + G2 | 7 个生产文件 + 2 个测试文件改动（见 `git status`）；G2 14 passed | 本次 diff | E1/E2 |
-| DOC1-DOC7 | 人工核对 | 四文档 + PROGRESS（§1.1/§1.2/§1.4.1 A-01+A-02/§3.147）+ CHANGELOG（Added/Changed 各一条）已更新，随本批同提交 | 本次 diff | E2 |
+| DOC1-DOC7 | 人工核对 | commit `69430df`（15 文件，+2989/−63）：四文档 + PROGRESS（§1.1/§1.2/§1.4.1 A-01+A-02/§3.147）+ CHANGELOG（Added/Changed 各一条）同提交；CI run `47651776661` 四 job 全绿 | `git show --stat 69430df` | E1 |
 | 红→绿 | §6 | S1 **14 failed** → S2 **1** → S3 **3** → S4 **5** → S5 **14 passed** | §6 | E1 |
 | O-ADD-1（P3） | 静态读码 | `runtime.py` L107 `tuple(backoff) or DEFAULT_BACKOFF` 空 backoff 兜底为默认序列——实施级防御，设计路径无行为差异，随 T-A02-01 验收 | [runtime.py](../services/runtime.py) | E2 |
 | O-ADD-2（P3） | 静态读码 | `api_worker._parse_snapshot` L69-73 逐项校验（name 非 str / state 非 dict → 整体 None）严于 DESIGN §4.5 三层校验声明——实施级加严，走 `threads_unavailable`/默认 200 安全路径，与派生需求 5（`evaluate_readiness` isinstance 兜底）形成双层防御，随 T-A02-07/10 验收 | [api_worker.py](../services/api_worker.py) | E2 |
 
-> **未取证项**：无（D8/X8 的「同提交」动作随用户提交指令闭环；其余红线/验收条目均已取得 E1/E2 读数）。
+> **未取证项**：无——全部 63 项取得 E1/E2 读数，无「预期」代替读数。
 
 ---
 
@@ -234,13 +234,13 @@
 | 类别 | 总数 | 通过 | 失败 | 待办 |
 |---|---|---|---|---|
 | 文档一致性 | 15 | 15 | 0 | 0 |
-| 功能 | 10 | 9 | 0 | 1 |
+| 功能 | 10 | 10 | 0 | 0 |
 | 接口 | 8 | 8 | 0 | 0 |
-| 不变式 | 9 | 8 | 0 | 1 |
+| 不变式 | 9 | 9 | 0 | 0 |
 | 错误处理 | 7 | 7 | 0 | 0 |
 | 性能 | 0 | 0 | 0 | 0 |
 | 兼容性 | 4 | 4 | 0 | 0 |
 | ADD 审计 | 10 | 10 | 0 | 0 |
-| **总计** | **63** | **61** | **0** | **2** |
+| **总计** | **63** | **63** | **0** | **0** |
 
-> 待办 2 项 = **D8 / X8**（四文档 + PROGRESS/CHANGELOG 同提交 + A-01 状态债关闭）：文档内容已完成（DOC1-DOC7 全 ✅、A-01 行已改 done），仅剩「同提交」动作，随用户提交指令闭环——提交后 §11 补 commit hash 读数。
+> 63/63 全通过，0 失败 0 待办（D8/X8 已随 commit `69430df` + CI run `47651776661` 四 job 全绿闭环）。

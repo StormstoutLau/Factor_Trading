@@ -16,7 +16,7 @@
 |----|----|------|
 | HEAD | `2323241`（A-01c） | `git rev-parse HEAD`（E1，2026-12-06 更新） |
 | 分支同步 | `master` 与 `origin/master` 同一提交 `2323241`；CI run `47621654504` 四 job success | `git rev-parse HEAD origin/master`（E1） |
-| 工作区 | A-02 变更未提交（7 既有文件修改 + `services/runtime.py`/`tests/test_a02_thread_resilience.py` 新增 + 4 份 A-02 文档）；待用户提交指令 | `git status --short`（E1，2026-12-06） |
+| 工作区 | 干净（A-02 已提交 `69430df` 并推送；CI run `47651776661` 四 job 全绿） | `git status --short`（E1，2026-12-06） |
 
 ### 1.2 测试状态
 
@@ -4067,6 +4067,6 @@ L2 两项 + L4 全部落地 → P-011 golden 全局基线 → P-011 统计规范
 - **门禁实测**：collect **1798 → 1812** / 全量 **1811 passed + 1 skipped**（216.08s）/ `-k a02` **18** / `-k p060b` **38** / HM **8** / `-k golden` **25**（零 diff）/ mypy **167 → 168 files 0** / black **353 → 355** / lint-imports **3 kept** / `uv lock --check` exit 0 / `NUMBA_DISABLE_JIT` **80 passed** / P-015 **28 断言 + 1 豁免** 读数与 APPENDIX §2 一致 / 导入 smoke exit 0。
 - **ADD 四阶段审计**：Phase 0 PASS（Step 8 两轮复审）；Phase 1 D1-D12 全落地；Phase 2 双向对照无静默偏离；Phase 3 两项 P3 实施级防御登记（LoopGuard 空 backoff 兜底 / `_parse_snapshot` 逐项校验加严），观察级不修；Phase 4 语义达成（无假绿 / fail-closed / 关停不掩盖主异常）。
 - **提交前异构复审（RULE-5，独立 agent 只读重放）**：**PASS-WITH-COMMENTS（0 P1 / 0 P2 / 3 P3）**——E1 八项门禁全复现一致（a02+HM 22 / p060b 38 / golden 25 零 diff / black 355 / lint 3 kept / mypy CI 口径 168·0 / a02 18 / 全量 1811+1）；E2 四项全过（fail-closed / readiness 分支 / p055 兼容 / 回退点可逆）；3 P3 观察级登记（reader GET 无日志、required 默认 fail-open、快照内层 schema 不校验——均为设计声明内行为，留 A-05），见 [CHECKLIST_a_02 §12](CHECKLIST_a_02_service_thread_resilience.md)。
-- **提交**：待用户指令（D8/X8 随同提交闭环）。
-- **状态**：**Step 10 完成（预提交）**；提交后回填 commit/CI 读数关闭批次。
+- **提交**：`69430df`（15 文件，+2989/−63）推送至 `origin/master`（`c0920e3..69430df`）；CI run **47651776661** 四 job 全绿——`test (3.12)` 6m15s / `test (3.11)` 5m53s / `lock-check` 7s / `arch-check` 49s；D8/X8 闭环，验收统计 63/63 全通过。
+- **状态**：**A-02 批次关闭**——Spec Workflow 十步 + ADD 四阶段审计 + 提交前异构复审（0 P1/0 P2/3 P3 观察级登记）+ 提交 + CI 全链闭环。3 项 P3 观察留 A-05 观测增强（reader GET 日志 / required 显式启用 / 快照内层 schema 校验）。
 
