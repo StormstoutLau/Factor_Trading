@@ -32,6 +32,7 @@ LIMITATION_KEYS = {
     "lot_size",
     "cash_guard",
     "masks_applied",
+    "price_guard",
 }
 
 METRICS_METHOD_KEYS = {
@@ -154,7 +155,7 @@ def test_t04_limitations_schema_no_masks():
     engine, results = _run_engine([row, row, row], top_n=2, mask_policy="allow_missing")
     limitations = results["limitations"]
     assert set(limitations) == LIMITATION_KEYS
-    assert limitations["schema_version"] == "1.3"
+    assert limitations["schema_version"] == "1.4"
     assert limitations["purpose"] == engine.purpose
     assert limitations["unsupported_features"] == engine.unsupported_features
     assert limitations["unsupported_features"] is not engine.unsupported_features

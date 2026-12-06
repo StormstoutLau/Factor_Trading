@@ -1,7 +1,7 @@
 """A-01b2 V3 账务与成本边界回归（T-A01b2-01..16）。
 
 覆盖：现金守卫（只缩买入）、100 股整手、成本成分（佣金下限/印花税单边/过户费/滑点）、
-limitations schema 1.3（15 键）、P-015 规格 1.3、内核↔参考实现 18 参数一致。
+limitations schema 1.4（16 键）、P-015 规格 1.3、内核↔参考实现 18 参数一致。
 """
 
 from __future__ import annotations
@@ -47,6 +47,7 @@ LIMITATION_KEYS = {
     "lot_size",
     "cash_guard",
     "masks_applied",
+    "price_guard",
 }
 
 
@@ -293,7 +294,7 @@ def test_t11_limitations_schema_1_3():
     limitations = results["limitations"]
 
     assert set(limitations) == LIMITATION_KEYS
-    assert limitations["schema_version"] == "1.3"
+    assert limitations["schema_version"] == "1.4"
     assert limitations["cost_model"] == "flat_rate"
     assert limitations["cost_components"] == {"mode": "flat_rate", "rate": 0.001}
     assert limitations["lot_size"] == 100

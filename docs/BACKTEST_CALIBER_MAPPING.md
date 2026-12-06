@@ -36,7 +36,9 @@
 | **费用** | 佣金（万 3，下限 5 元）+ 印花税 0.1%（仅卖）+ 滑点 0.1% | 默认单一 `cost_rate`（0.001），双边对称、无下限、无印花税细分；`cost_model="components"` 时按佣金（万 3，下限 5 元/逐股票每交易日）+ 印花税 0.05%（仅卖）+ 过户费 0.001%（双边）+ 滑点 0.1%（双边）（A-01b2） | `execution.py:331-372`；`engine_v3_vector.py:_trade_cost` |
 | **复权** | 成交/估值用 `raw`，信号/收益用 `hfq`（P-012 D2） | 使用 `DataLoaderV3.from_pandas_dataframes` 传入价；**调用方传入、V3 不做复权转换** | `engine_v2.py:339-343`；`data_v3.py:55-126` |
 | **可交易掩码** | universe filter：停牌 / 涨跌停 / ST / 次新 / 因子缺失 | `buyable`/`sellable` 入参；**默认 `mask_policy="reject"`：缺失即 ValueError**；`"allow_missing"` 才回退全 True + 一次性 warning | `filter/universe_filter_clean.py`；`engine_v3_vector.py:_rebalance_vectorized` |
-| **估值** | 逐日盯市 `cash + Σ|qty|×price` | `pv[i] = cash[i] + Σ positions[i]×close[i]` | `tracker.py:289-296`、`:223-239`；`engine_v3_vector.py:392-393` |
+| **执行价格有效性** | 队列/次日路径 `is_valid_price` 前置过滤（NaN / ±inf / ≤0 → 拒单/保留重试，P-033/P-034） | 内核逐标的 `np.isfinite(p) & p > 0`；无效价不可交易——买入剔除（权重留现金不补位）、卖出持仓保留（A-01c） | `core/execution.py:is_valid_price`；`engine_v3_vector.py:_rebalance_kernel` |
+| **价格矩阵契约** | 数据层对齐后的 DataFrame/矩阵（由 `DataManager` 保证） | `close` 为唯一尺寸/索引/列真相源；DataLoader 构造、`load()`、引擎 `setup()` 三入口 fail-fast；值域不校验（`caller_responsible`，A-01c） | `data_v3.py:_validate_frames/validate_arrays`；`engine_v3_vector.py:setup` |
+| **估值** | 逐日盯市 `cash + Σ|qty|×price` | `pv[i] = cash[i] + Σ positions[i]×close[i]` | `tracker.py:289-296`、`:223-239`；`engine_v3_vector.py:720-721` |
 | **强平** | 末日强制平仓并追加同日第二次快照 | 无（持仓跨末日持有） | `engine_v2.py:314-317`、`:461-529` |
 | **输出** | `snapshots` / `trades` / 绩效指标 / `additional_info` | `portfolio_value` / `returns` / 6 项指标 / `metrics_method` / `limitations`（A-01a） | `engine_v2.py:1019-1100`；`engine_v3_vector.py:460-508` |
 
@@ -47,6 +49,8 @@
 > **A-01b2 变更注（2026-12-05）**：V3 新增三项 opt-in 账务语义，**默认全部保持现状**：`cash_guard=False`（True 时只缩买入，使扣费后 `new_cash >= 0`，卖出不缩；二分 20 次）、`lot_rounding=False` + `lot_size=100`（True 时多头目标/买入增量 `floor` 到整手）、`cost_model="flat_rate"`（`"components"` 时五字段逐股票计费）。`limitations` 升 schema **1.2**（14 键：新增 `lot_size`、`cost_components`；`cash_guard`/`lot_rounding`/`cost_model` 由模块常量改为运行时值）。与 V2 的结构差异（DESIGN §3.5 三条）：不含期货专用 `exchange_fee`、新增过户费、印花税默认 0.05%（V2 为 0.1%）。P-015 规格升 `SPEC_VERSION=1.2`（`CaseSpec` +9 字段；启用新语义时 `NotImplementedError`），B1-B5 读数不变。
 >
 > **A-01b3 变更注（2026-12-05）**：V3 新增 opt-in `execution_price`（默认 `"close"` 保持现状；`"open"` 时再平衡日 i 用 `open[i]` 撮合与计费，估值仍用 `close[i]` 盯市）。`"open"` 要求 `signal_lag>=1` 且 DataLoader 提供 open，`signal_lag=0 + open` 属前视直接拒绝。`limitations` 升 schema **1.3**（15 键：新增 `execution_price`；`execution_timing` 改为相对信号 bar 的派生值——close/0=`same_close`、close/1=`next_close`（**默认声明由旧的 `same_close` 更正**，数值不变）、close/≥2=`lagged_close`、open/1=`next_open`、open/≥2=`lagged_open`）。V2 的 `execution_price_type` 默认 `OPEN` 且含 VWAP/CUSTOM，V3 只支持 `close`/`open`，跨引擎映射时须注意词表差异。P-015 规格升 `SPEC_VERSION=1.3`（`CaseSpec` +`execution_price="close"`；非 close 全链 fail-fast），B1-B5 读数不变。
+>
+> **A-01c 变更注（2026-12-06）**：V3 执行价格有效性——逐标的判定口径 `isfinite(p) & p > 0`（与 V2 `core.execution.is_valid_price` 同源）；无效价标的不可交易：买入剔除且权重留现金不补位、卖出持仓保留至下次再平衡（V3 无订单队列）。价格矩阵契约在三个入口 fail-fast：`DataLoaderV3.from_pandas_dataframes`（`_validate_frames`，open/high/low/volume/factor 的 index/columns/dtype 与 close 对齐）、`load()` 与引擎 `setup()`（`validate_arrays`，以 `close.shape` 为唯一尺寸真相源）。`limitations` 升 schema **1.4**（16 键：新增 `price_guard`，含 `validity_rule`/`invalid_policy`/`shape_validation`/`close_value_policy`）。P-015 保持 `SPEC_VERSION=1.3`，B1-B5 重跑读数不变。
 
 ### 2.2 外部框架默认值（Qlib / Backtrader 未实测；**VectorBT 已实测**）
 

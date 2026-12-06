@@ -48,14 +48,14 @@
     - signal_lag=0 复现 A-01a 的同 bar 行为。
     - mask_policy 默认 "reject"：buyable/sellable 任一缺失即 ValueError。
     - mask_policy="allow_missing"：全 True + 一次性 warning（旧行为逃生口）。
-    - limitations schema 1.3 携带 signal_lag / signal_timing / masks_applied.policy。
+    - limitations schema 1.4 携带 signal_lag / signal_timing / masks_applied.policy。
 
 账务与成本 (A-01b2):
     - cash_guard 默认 False：True 时只缩买入，使扣费后现金 >= 0；卖出不缩。
     - lot_rounding 默认 False；True 时多头目标与买入增量按 lot_size 向下取整。
     - cost_model 默认 "flat_rate"；"components" 时按佣金（含每笔下限）+
       印花税（卖出单边）+ 过户费（双边）+ 滑点（双边）逐股票计费。
-    - limitations schema 1.3 携带 cash_guard / lot_rounding / lot_size /
+    - limitations schema 1.4 携带 cash_guard / lot_rounding / lot_size /
       cost_model / cost_components（运行时值，非模块常量）。
 
 成交价 (A-01b3):
@@ -63,9 +63,15 @@
     - execution_price="open"：用 open[i] 撮合与计费（信号仍来自 i-signal_lag）。
       要求 signal_lag>=1 且 DataLoaderV3 提供 open；否则 ValueError。
     - 估值始终用 close[i] 盯市（pv = cash + Σpos×close）。
-    - limitations schema 1.3 携带 execution_price；execution_timing 由
+    - limitations schema 1.4 携带 execution_price；execution_timing 由
       (execution_price, signal_lag) 派生：close/0=same_close, close/1=next_close,
       close/≥2=lagged_close, open/1=next_open, open/≥2=lagged_open。
+
+价格有效性 (A-01c):
+    - 执行价格 valid = isfinite(p) and p > 0；无效价标的当日不可交易：
+      买入剔除（权重留现金、不补位），卖出保留持仓（延迟到下次再平衡）。
+    - 所有已提供价格/因子/掩码矩阵须与 close 同形/同索引/同列；价格/因子为数值 dtype。
+    - limitations schema 1.4 新增 price_guard；无效 close 的估值仍由调用方负责。
 """
 
 from __future__ import annotations
@@ -102,7 +108,7 @@ from core.metrics import METRICS_METHOD
 logger = logging.getLogger(__name__)
 
 # A-01a/A-01b1/A-01b2/A-01b3 结果限制块：模块级常量（单一真相源）
-V3_LIMITATION_SCHEMA_VERSION: str = "1.3"
+V3_LIMITATION_SCHEMA_VERSION: str = "1.4"
 V3_SELECTION_RULE: str = "long_only_signal_desc_top_n"
 V3_TIE_BREAK: str = "signal_desc_index_asc"
 V3_SIGNAL_TIMING: str = "same_close"
@@ -120,6 +126,11 @@ V3_EXECUTION_TIMING_NEXT_CLOSE: str = "next_close"
 V3_EXECUTION_TIMING_LAGGED_CLOSE: str = "lagged_close"
 V3_EXECUTION_TIMING_NEXT_OPEN: str = "next_open"
 V3_EXECUTION_TIMING_LAGGED_OPEN: str = "lagged_open"
+# A-01c：执行价格有效性与矩阵契约
+V3_PRICE_VALIDITY_RULE: str = "finite_positive"
+V3_INVALID_PRICE_POLICY: str = "untradable_per_stock"
+V3_SHAPE_VALIDATION: str = "strict"
+V3_CLOSE_VALUE_POLICY: str = "caller_responsible"
 
 
 def _execution_timing(execution_price: str, signal_lag: int) -> str:
@@ -161,7 +172,10 @@ def _trade_cost(
     """
     total = 0.0
     for i in range(len(trade_positions)):
-        amount = abs(trade_positions[i]) * prices[i]
+        price = prices[i]
+        if not (np.isfinite(price) and price > 0.0):
+            continue
+        amount = abs(trade_positions[i]) * price
         if amount == 0.0:
             continue
         if cost_model_code == 0:
@@ -278,20 +292,25 @@ def _rebalance_kernel(
 
     # 计算目标仓位
     target_positions = np.zeros(n_stocks, dtype=np.float64)
-    valid_prices = prices > 0
+    valid_prices = (prices > 0.0) & np.isfinite(prices)
     for i in range(n_stocks):
         if selected_mask[i] and valid_prices[i]:
             target_positions[i] = target_value_per_stock / prices[i]
 
-    # 处理卖出约束: 不在 sellable 的持仓强制清零
+    # A-01c：持仓且执行价无效 → 保持现状（不交易；卖侧延迟到下次再平衡）
     for i in range(n_stocks):
-        if (not sellable_mask[i]) and positions[i] > 0:
+        if positions[i] > 0.0 and not valid_prices[i]:
+            target_positions[i] = positions[i]
+
+    # 处理卖出约束: 不在 sellable 的持仓强制清零（仅在价格有效时）
+    for i in range(n_stocks):
+        if (not sellable_mask[i]) and positions[i] > 0 and valid_prices[i]:
             target_positions[i] = 0.0
 
-    # A-01b2：目标整手（仅多头；卖出零股不受限）
+    # A-01b2：目标整手（仅多头；卖出零股不受限；A-01c：无效价持仓不取整）
     if lot_rounding:
         for i in range(n_stocks):
-            if target_positions[i] > 0.0:
+            if target_positions[i] > 0.0 and valid_prices[i]:
                 target_positions[i] = np.floor(target_positions[i] / lot_size) * lot_size
 
     # A-01b2：现金守卫（只缩买入；卖出不缩）
@@ -324,7 +343,9 @@ def _rebalance_kernel(
             transfer_fee_rate,
             slippage_pct,
         )
-        trial_cash = cash - np.sum((trial - positions) * prices) - trial_cost
+        trial_cash = (
+            cash - np.sum(np.where(valid_prices, (trial - positions) * prices, 0.0)) - trial_cost
+        )
 
         if trial_cash < 0.0:
             lo = 0.0
@@ -347,7 +368,11 @@ def _rebalance_kernel(
                     transfer_fee_rate,
                     slippage_pct,
                 )
-                mid_cash = cash - np.sum((trial - positions) * prices) - mid_cost
+                mid_cash = (
+                    cash
+                    - np.sum(np.where(valid_prices, (trial - positions) * prices, 0.0))
+                    - mid_cost
+                )
                 if mid_cash < 0.0:
                     hi = mid
                 else:
@@ -361,7 +386,7 @@ def _rebalance_kernel(
             target_positions = trial
             new_cash = (
                 cash
-                - np.sum((trial - positions) * prices)
+                - np.sum(np.where(valid_prices, (trial - positions) * prices, 0.0))
                 - _trade_cost(
                     trial - positions,
                     prices,
@@ -390,7 +415,9 @@ def _rebalance_kernel(
             transfer_fee_rate,
             slippage_pct,
         )
-        new_cash = cash - np.sum(trade_positions * prices) - trade_costs
+        new_cash = (
+            cash - np.sum(np.where(valid_prices, trade_positions * prices, 0.0)) - trade_costs
+        )
 
     return target_positions, new_cash
 
@@ -605,6 +632,9 @@ class VectorBacktestEngine:
         logger.info("设置 VectorBacktestEngine...")
 
         self.dl = data_loader
+
+        # A-01c：矩阵形状/索引契约（覆盖手工构造与反序列化路径）
+        data_loader.validate_arrays()
 
         # A-01b3：open 成交需要 open 价格列，缺失即 fail-fast
         if self._execution_price == V3_EXECUTION_PRICE_OPEN and "open" not in self.dl.price_data:
@@ -829,6 +859,12 @@ class VectorBacktestEngine:
                 "buyable": "buyable" in dl.mask_data,
                 "sellable": "sellable" in dl.mask_data,
                 "policy": self._mask_policy,
+            },
+            "price_guard": {
+                "validity_rule": V3_PRICE_VALIDITY_RULE,
+                "invalid_policy": V3_INVALID_PRICE_POLICY,
+                "shape_validation": V3_SHAPE_VALIDATION,
+                "close_value_policy": V3_CLOSE_VALUE_POLICY,
             },
         }
 

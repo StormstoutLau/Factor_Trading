@@ -1,7 +1,7 @@
 """A-01b1 V3 时点与掩码回归（T-A01b-01..12）。
 
 覆盖：signal_lag（默认 1 / opt-out 0 / 早退）、mask_policy（reject / allow_missing）、
-limitations schema 1.3、P-015 规格 lag 镜像。
+limitations schema 1.4、P-015 规格 lag 镜像。
 """
 
 from __future__ import annotations
@@ -37,6 +37,7 @@ LIMITATION_KEYS = {
     "lot_size",
     "cash_guard",
     "masks_applied",
+    "price_guard",
 }
 
 METRICS_METHOD_KEYS = {
@@ -203,7 +204,7 @@ def test_t07_limitations_schema_1_1():
     )
     limitations = results["limitations"]
     assert set(limitations) == LIMITATION_KEYS
-    assert limitations["schema_version"] == "1.3"
+    assert limitations["schema_version"] == "1.4"
     assert limitations["purpose"] == engine.purpose
     assert limitations["unsupported_features"] == engine.unsupported_features
     assert limitations["selection_rule"] == "long_only_signal_desc_top_n"

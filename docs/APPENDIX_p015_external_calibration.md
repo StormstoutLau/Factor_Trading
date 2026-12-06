@@ -5,6 +5,7 @@
 > **A-01b1 重录（2026-12-04）**：规格升 `SPEC_VERSION=1.1`、`CaseSpec.signal_lag=1`（V3 与 `_simulate` 同步用 `signal[i-1]`），B4 选股翻转日随之移至 i=4。B1-B5 已重新 `export_case` + `run_vectorbt` + `verify_p015`，§2 28 项断言全部 PASS、读数与升级前一致（零不可解释残差）。
 > **A-01b2 重录（2026-12-05）**：规格升 `SPEC_VERSION=1.2`（`CaseSpec` +9 账务字段，默认 `flat/no-lot/no-guard`；启用新语义时 `_simulate` fail-fast）。B1-B5 已重新 `export_case` + `verify_p015`，§2 28 项断言全部 PASS、读数与 1.1 逐行一致（`SECTION2_ROWS_IDENTICAL`，零数值变化）。
 > **A-01b3 重录（2026-12-05）**：规格升 `SPEC_VERSION=1.3`（`CaseSpec` +`execution_price="close"`；`_simulate`/`load_meta` 对非 close fail-fast）。B1-B5 已重新 `export_case` + `run_vectorbt` + `verify_p015`，§2 28 项断言全部 PASS、读数与 1.2 逐行一致（`SECTION2_ROWS_IDENTICAL`，零数值变化）。合并方式：`verify_p015` 因保护人工章节改写 `.generated.md`，本次将其中 §2 与主文件逐行 `Compare-Object` 比对为空后删除临时件（保留主文件旧 §2 原文）。**open 口径无第三方对拍**（O-A01b3-4：P-015 规格只覆盖 close）。
+> **A-01c 重录（2026-12-06）**：本批**无 P-015 代码/规格改动**，`SPEC_VERSION` 保持 **1.3**（A-01c 只影响 V3 引擎对无效执行价的处理与矩阵契约，P-015 用例价格全为有效值）。B1-B5 已重新 `export_case` + `run_vectorbt` + `verify_p015`：§2 **28 项断言全部 PASS + 1 项豁免**，读数与 1.3 逐行一致（归一化换行后 `SECTION2_IDENTICAL_NORMALIZED`）；`tests/golden/` 零 diff。合并方式同 A-01b3：比对 `.generated.md` §2 一致后删除临时件。
 
 ## 1. vectorbt 权威签名核验（U-P015-3，E1 @venv `.venv-vbt`，2026-11-10；P-016 现场重放）
 

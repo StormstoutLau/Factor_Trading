@@ -34,7 +34,10 @@ def _ref_trade_cost(
     """逐股票交易成本（与 ``_trade_cost`` 同序镜像）。"""
     total = 0.0
     for i in range(len(trade_positions)):
-        amount = abs(trade_positions[i]) * prices[i]
+        price = prices[i]
+        if not (np.isfinite(price) and price > 0):
+            continue
+        amount = abs(trade_positions[i]) * price
         if amount == 0.0:
             continue
         if cost_model_code == 0:
@@ -114,17 +117,23 @@ def ref_rebalance_kernel(
 
     target_value_per_stock = last_portfolio_value * (1.0 / n_selected)
     target = np.zeros(n_stocks, dtype=np.float64)
+    valid_prices = (prices > 0) & np.isfinite(prices)
     for i in range(n_stocks):
-        if selected[i] and prices[i] > 0:
+        if selected[i] and valid_prices[i]:
             target[i] = target_value_per_stock / prices[i]
 
+    # A-01c：持仓且执行价无效 → 保持现状
     for i in range(n_stocks):
-        if (not sellable_mask[i]) and positions[i] > 0:
+        if positions[i] > 0 and not valid_prices[i]:
+            target[i] = positions[i]
+
+    for i in range(n_stocks):
+        if (not sellable_mask[i]) and positions[i] > 0 and valid_prices[i]:
             target[i] = 0.0
 
     if lot_rounding:
         for i in range(n_stocks):
-            if target[i] > 0.0:
+            if target[i] > 0.0 and valid_prices[i]:
                 target[i] = np.floor(target[i] / lot_size) * lot_size
 
     if cash_guard:
@@ -155,7 +164,7 @@ def ref_rebalance_kernel(
                 transfer_fee_rate,
                 slippage_pct,
             )
-            return _seq_sum((trial - positions) * prices), cost, trial
+            return _seq_sum(np.where(valid_prices, (trial - positions) * prices, 0.0)), cost, trial
 
         delta_sum, cost, trial = _apply(1.0)
         new_cash = cash - delta_sum - cost
@@ -184,7 +193,9 @@ def ref_rebalance_kernel(
             transfer_fee_rate,
             slippage_pct,
         )
-        new_cash = cash - _seq_sum(trade_positions * prices) - trade_costs
+        new_cash = (
+            cash - _seq_sum(np.where(valid_prices, trade_positions * prices, 0.0)) - trade_costs
+        )
 
     return target, float(new_cash)
 

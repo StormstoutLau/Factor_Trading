@@ -1,7 +1,7 @@
 """A-01b3 V3 成交价 execution_price=open 回归（T-A01b3-01..16）。
 
 覆盖：默认 close 零变化、open 成交（买/卖/成本/守卫/整手）、估值仍用 close、
-非法配置与前视组合拒绝、limitations schema 1.3、P-015 规格 1.3、引擎↔参考实现差分。
+非法配置与前视组合拒绝、limitations schema 1.4、P-015 规格 1.3、引擎↔参考实现差分。
 """
 
 from __future__ import annotations
@@ -60,6 +60,7 @@ LIMITATION_KEYS = {
     "lot_size",
     "cash_guard",
     "masks_applied",
+    "price_guard",
 }
 
 
@@ -260,7 +261,7 @@ def test_t11_limitations_schema_1_3():
     limitations = results["limitations"]
 
     assert set(limitations) == LIMITATION_KEYS
-    assert limitations["schema_version"] == "1.3"
+    assert limitations["schema_version"] == "1.4"
     assert limitations["execution_price"] == "close"
     assert limitations["execution_timing"] == "next_close"
     assert limitations["signal_timing"] == "lagged_close"

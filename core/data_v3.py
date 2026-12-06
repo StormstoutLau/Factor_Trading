@@ -16,6 +16,47 @@ import pandas as pd
 logger = logging.getLogger(__name__)
 
 
+def _validate_frames(
+    close: pd.DataFrame,
+    open: Optional[pd.DataFrame],
+    high: Optional[pd.DataFrame],
+    low: Optional[pd.DataFrame],
+    volume: Optional[pd.DataFrame],
+    factor_dict: Optional[Dict[str, pd.DataFrame]],
+    buyable: Optional[pd.DataFrame],
+    sellable: Optional[pd.DataFrame],
+) -> None:
+    """A-01c：矩阵形状/索引/列/数值 dtype 契约（构造入口单一校验）。"""
+    if not isinstance(close, pd.DataFrame):
+        raise ValueError(f"close 必须是 pandas.DataFrame，当前为 {type(close).__name__}")
+    if close.empty:
+        raise ValueError("close 不能为空（至少 1 行 × 1 列）")
+    if not np.issubdtype(close.values.dtype, np.number):
+        raise ValueError(f"close 必须为数值 dtype，当前为 {close.values.dtype}")
+
+    def _check(name: str, frame: Optional[pd.DataFrame], *, numeric: bool) -> None:
+        if frame is None:
+            return
+        if not isinstance(frame, pd.DataFrame):
+            raise ValueError(f"{name} 必须是 pandas.DataFrame，当前为 {type(frame).__name__}")
+        if not frame.index.equals(close.index):
+            raise ValueError(f"{name} 的 index 与 close 不一致")
+        if not frame.columns.equals(close.columns):
+            raise ValueError(f"{name} 的 columns 与 close 不一致")
+        if numeric and not np.issubdtype(frame.values.dtype, np.number):
+            raise ValueError(f"{name} 必须为数值 dtype，当前为 {frame.values.dtype}")
+
+    _check("open", open, numeric=True)
+    _check("high", high, numeric=True)
+    _check("low", low, numeric=True)
+    _check("volume", volume, numeric=True)
+    _check("buyable", buyable, numeric=False)
+    _check("sellable", sellable, numeric=False)
+    if factor_dict:
+        for name, frame in factor_dict.items():
+            _check(f"factor_dict[{name!r}]", frame, numeric=True)
+
+
 class DataLoaderV3:
     """Qlib 风格向量化数据加载器
 
@@ -98,6 +139,8 @@ class DataLoaderV3:
         """从 pandas DataFrame 加载（内部方法）"""
         logger.info("从 pandas DataFrame 加载数据...")
 
+        _validate_frames(close, open, high, low, volume, factor_dict, buyable, sellable)
+
         self.price_data["close"] = close.values
         if open is not None:
             self.price_data["open"] = open.values
@@ -167,6 +210,38 @@ class DataLoaderV3:
         """
         return self.stock_map.get(stock)
 
+    def validate_arrays(self) -> None:
+        """A-01c：校验已装载数组的 shape/dtype（load 与 engine.setup 共用）。
+
+        尺寸真相源 = ``close.shape``；``n_dates`` / ``n_stocks`` 只做交叉校验。
+        """
+        close = self.price_data.get("close")
+        if close is None:
+            raise ValueError("DataLoaderV3 缺少 close 价格矩阵")
+        if getattr(close, "ndim", 0) != 2:
+            raise ValueError(f"close 必须为二维矩阵，当前 ndim={getattr(close, 'ndim', None)}")
+        expected = close.shape
+        if expected[0] <= 0 or expected[1] <= 0:
+            raise ValueError(f"DataLoaderV3 为空：close.shape={expected}")
+        if self.n_dates != expected[0] or self.n_stocks != expected[1]:
+            raise ValueError(
+                f"n_dates/n_stocks=({self.n_dates},{self.n_stocks}) "
+                f"与 close.shape={expected} 不一致"
+            )
+        for name, arr in self.price_data.items():
+            if arr.shape != expected:
+                raise ValueError(f"price_data[{name!r}] shape={arr.shape}，期望 {expected}")
+            if not np.issubdtype(arr.dtype, np.number):
+                raise ValueError(f"price_data[{name!r}] 必须为数值 dtype，当前为 {arr.dtype}")
+        for name, arr in self.factor_data.items():
+            if arr.shape != expected:
+                raise ValueError(f"factor_data[{name!r}] shape={arr.shape}，期望 {expected}")
+            if not np.issubdtype(arr.dtype, np.number):
+                raise ValueError(f"factor_data[{name!r}] 必须为数值 dtype，当前为 {arr.dtype}")
+        for name, arr in self.mask_data.items():
+            if arr.shape != expected:
+                raise ValueError(f"mask_data[{name!r}] shape={arr.shape}，期望 {expected}")
+
     def save(self, path: Path) -> None:
         """保存到二进制文件
 
@@ -206,6 +281,7 @@ class DataLoaderV3:
         dl.n_dates = len(dl.dates)
         dl.n_stocks = len(dl.stocks)
         dl._build_maps()
+        dl.validate_arrays()
 
         logger.info(f"DataLoaderV3 已从 {path} 加载")
         return dl
