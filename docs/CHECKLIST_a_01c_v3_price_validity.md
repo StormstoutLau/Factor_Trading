@@ -2,7 +2,7 @@
 
 > **批次**：A-01c
 > **日期**：2026-12-06
-> **状态**：**Step 9-10 完成**（门禁全绿、ADD 矩阵已回填，见 §5/§6/§11）；本批未提交。
+> **状态**：**批次关闭**（门禁全绿、ADD 矩阵已回填；commit `2323241`；CI run `47621654504` 四 job 全绿）。
 > **上游**：[RESEARCH](RESEARCH_a_01c_v3_price_validity.md) / [DESIGN](DESIGN_a_01c_v3_price_validity.md) / [IMPL](IMPL_a_01c_v3_price_validity.md)
 > **基线**：`39fd02e`；collect 1776；全量 1775 + 1 skipped；golden 24；mypy 167 files 0；black 352。
 > **终态（2026-12-06）**：collect **1798**；全量 **1797 passed + 1 skipped**（221.44s）；golden **25 passed** 零 diff；mypy **167 files 0**；black **353**；lint-imports **3 kept**；`uv lock --check` exit 0；P-015 **28+1**。
@@ -92,6 +92,7 @@
 | G14 | `NUMBA_DISABLE_JIT=1` reference + a01a + a01b + a01b3 + a01c | 全绿 | **80 passed**（reference-diff 9 + 四文件 71） |
 | G15 | P-015 B1-B5 export/run/verify | 28+1，读数不变 | **28 断言 0 失败 + 1 豁免**；§2 归一化逐行一致 |
 | G16 | cross-engine 5 例（含于 G1） | 不变 | **5 passed** |
+| G17 | `gh run view 47621654504` | 四 job 全绿 | **success**：`test (3.11)` 3m13s / `test (3.12)` 6m4s / `lock-check` 7s / `arch-check` 47s |
 
 ---
 
@@ -168,14 +169,14 @@
 | X5 / D4 声明真实 | T-11 + T-16 | schema 1.4 恰 16 键；`price_guard` 4 字段；4 个既有文件同步 | 测试 + `_generate_results` | E1 |
 | X6 / D6 P-015 保持 1.3 | G15 + `SPEC_VERSION` 断言 | 28 断言 0 失败 + 1 豁免；§2 归一化逐行一致；`SPEC_VERSION=="1.3"` 未改 | `.tmp_p015_cases/*/meta.json`；APPENDIX | E1 |
 | X7 / D5 内核↔参考镜像 | T-13 + G2 | 无效价差分逐位一致；22 passed | [test_a01c](tests/test_a01c_v3_price_validity.py) | E1 |
-| X8 文档代码同提交 | `git status --short` | 生产 3 + 测试 5 + 文档 8 同一工作区（**待提交**；commit 后转 E1） | 本次 diff | E2 |
+| X8 文档代码同提交 | `git show --stat 2323241` | commit `2323241`：16 文件同提交（生产 3 + 测试 5 + 文档 8） | commit `2323241` | E1 |
 | C1-C7 | G1 + G2 + git diff | 21F/87P → 22 passed；改动面 = 规划 3 生产 + 5 测试 | git diff | E1/E2 |
 | T-01..T-17 / T-S1..S4 | G2 + 4 个既有文件 | 22 收集项 + 108（5 文件）全绿 | 测试 | E1 |
 | DOC1-DOC9 | 人工核对 | 四文档 + CALIBER/APPENDIX/CHANGELOG/PROGRESS 已更新 | 本次 diff | E2 |
 | 架构/依赖 | G10-G13 | 167 files 0；353 unchanged；3 kept；lock exit 0 | §5 | E1 |
 | 红→绿 | §6 | S1 21F/87P → 108 → 1797+1 | §6 | E1 |
 
-> 未取证项：仅 X8 的「同提交」需在 commit 后由 `git show --stat` 取证；其余全部 E1/E2。远端 CI 为提交后项，不纳入本矩阵。
+> 未取证项：无。X8 已由 `2323241` 取证；远端 CI run `47621654504` 四 job 全绿（E1，见 G17）。
 
 ---
 
