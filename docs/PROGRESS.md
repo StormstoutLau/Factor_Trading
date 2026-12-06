@@ -14,9 +14,9 @@
 
 | 项 | 值 | 证据 |
 |----|----|------|
-| HEAD | `6a4e197`（A-02 批次关闭） | `git rev-parse HEAD`（E1，2026-12-07 更新） |
-| 分支同步 | `master` 与 `origin/master` 同一提交 `6a4e197`；CI run `47651776661` 四 job success | `git rev-parse HEAD origin/master`（E1） |
-| 工作区 | A-05 未提交（5 生产文件 + 2 测试文件改动 + 四文档/新测试/PROGRESS/CHANGELOG），零未跟踪杂物 | `git status --short`（E1，2026-12-07） |
+| HEAD | `f2e6a9b`（A-05） | `git rev-parse HEAD`（E1，2026-12-07 更新） |
+| 分支同步 | `master` 与 `origin/master` 同一提交 `f2e6a9b`；CI run `47676111461` 四 job success | `git rev-parse HEAD origin/master`（E1） |
+| 工作区 | 干净（A-05 已提交 `f2e6a9b` 并推送；CI run `47676111461` 四 job 全绿） | `git status --short`（E1，2026-12-07） |
 
 ### 1.2 测试状态
 
@@ -258,7 +258,7 @@
 | A-02 | **P1** | 守护线程容错 + 存活监控 + readiness（relay/consumer/market） | P1-2 | — | done（2026-12-06，Step 1-10 完成：`services/runtime.py`（仅 stdlib）+ 6 服务文件 + 14 新测试；全量 **1811+1** / collect **1812** / mypy **168·0** / black **355**；ADD 四阶段审计 + 提交前异构复审 pass；**代码+文档待同提交**，详见 §3.147 与 [CHECKLIST_a_02](CHECKLIST_a_02_service_thread_resilience.md)） |
 | A-03 | **P1** | 打包声明补全 + 安装态 CI（`import live/services/...`） | P1-3 | — | pending |
 | A-04 | P2 | 依赖分层修正 + 死依赖清理（复核降级：celery/sqlalchemy/pymysql/psycopg2 零导入） | P1-4 | 与 A-03 可合批 | pending |
-| A-05 | P2 | 服务配置贯通（bus/loop/settings；stream/group/channel/autoclaim） | P2-1 / P2-2 | A-02 | done（2026-12-07，Step 1-10 完成：`LoopSettings` 分层 + `SyncRedisBus(stream_key, group)` + `ConsumerLoop.autoclaim_idle_ms` + `assemble(settings)` None 哨兵 + market 接线；全量 **1819+1** / collect **1820** / `-k a05` **11** / mypy **168·0** / black **356**；ADD 四阶段审计 + 提交前异构复审 pass；**代码+文档待同提交**，详见 §3.148 与 [CHECKLIST_a_05](CHECKLIST_a_05_service_config_wiring.md)） |
+| A-05 | P2 | 服务配置贯通（bus/loop/settings；stream/group/channel/autoclaim） | P2-1 / P2-2 | A-02 | done（2026-12-07，Step 1-10 完成：`LoopSettings` 分层 + `SyncRedisBus(stream_key, group)` + `ConsumerLoop.autoclaim_idle_ms` + `assemble(settings)` None 哨兵 + market 接线；全量 **1819+1** / collect **1820** / `-k a05` **11** / mypy **168·0** / black **356**；ADD 四阶段审计 + 提交前异构复审 pass；commit `f2e6a9b`（13 文件，+1884/−90）+ CI run `47676111461` 四 job 全绿，验收统计 62/62，详见 §3.148 与 [CHECKLIST_a_05](CHECKLIST_a_05_service_config_wiring.md)） |
 | A-06 | P3 | `stream_pending` 计数上限修正（>10k 积压；复核降级：仅监控读数） | P2-2 | A-05 | pending |
 | A-07 | P2 | 只读快照权益估值（`equity = cash + Σ(qty×last)`） | P2-3 | — | pending |
 | A-08 | P2 | 订单广播 gap 语义（慢消费者不静默丢单） | P2-4 | — | pending |
@@ -4085,6 +4085,6 @@ L2 两项 + L4 全部落地 → P-011 golden 全局基线 → P-011 统计规范
 - **门禁实测**：collect **1812 → 1820** / 全量 **1819 passed + 1 skipped**（终态复跑 162.57s）/ `-k a05` **11** / `-k p060b` **38** / HM **8** / service 子集 **25** / `-k golden` **25**（零 diff）/ mypy **168 files 0** / black **356** / lint-imports **3 kept** / `uv lock --check` exit 0 / `NUMBA_DISABLE_JIT` **80 passed** / P-015 **28 断言 + 1 豁免**（B4 `G2.qty max|Δ|=5.821e-11`、`I5 offset=-10000.000000` 与 APPENDIX §2 一致）/ 导入 smoke exit 0。执行注：全量与 collect 并发曾触发 MemoryError（环境内存压力），串行后全绿。
 - **ADD 四阶段审计**：Phase 0 PASS（Step 8 两轮复审，0 P1/0 P2/8 P3 全处置）；Phase 1 D1-D10 全落地；Phase 2 双向对照无静默偏离（2 项实施级 P3 登记：测试骨架 `bus._stream`→`.stream` 属性口径 / §10「22 字段」笔误更正 21）；Phase 3 行为收紧 5 项均设计声明内（fail-fast / 显式流 ack 边界 / 10k 留 A-06 / market_source / 心跳 key）；Phase 4 语义达成（配置贯通 + 默认零漂移 T-A05-07 + 无假绿）。
 - **提交前异构复审（RULE-5，独立 agent 只读重放）**：**PASS-WITH-COMMENTS（0 P1 / 0 P2 / 1 P3）**——E1 11 项门禁全复现一致（含全量重放 1819+1 / 164.25s）；E3 静态对照全过（bus 零字面量 / main 同源 / config 字段逐字相等 / 文档读数一致）；1 P3 已补注（X5 grep 口径漏列 `InMemoryBusAdapter` 既有默认），见 [CHECKLIST_a_05 §12](CHECKLIST_a_05_service_config_wiring.md)。
-- **提交**：待用户「提交」指令（四文档 + 7 代码/测试文件 + PROGRESS/CHANGELOG 拟同提交；§13 统计 42/62，余 20 项为提交验证项）。
-- **状态**：**Step 1-10 完成，待提交收口**。未决承接：O-A05-1..5 观察项记录不实现；A-06（stream_pending >10k）/ A-18（产物路径）/ A-19（键前缀）后续批次。
+- **提交**：`f2e6a9b`（13 文件，+1884/−90）推送至 `origin/master`（`6a4e197..f2e6a9b`）；CI run **47676111461** 四 job 全绿——`test (3.12)` 4m45s / `test (3.11)` 3m38s / `lock-check` 9s / `arch-check` 53s；D7/X8 闭环，验收统计 62/62 全通过。
+- **状态**：**A-05 批次关闭**——Spec Workflow 十步 + ADD 四阶段审计 + 提交前异构复审（0 P1/0 P2/1 P3 已处置）+ 提交 + CI 全链闭环。未决承接：O-A05-1..5 观察项记录不实现；A-06（`stream_pending` >10k）/ A-18（产物路径）/ A-19（键前缀）后续批次。
 

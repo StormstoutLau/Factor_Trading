@@ -2,7 +2,7 @@
 
 > **批次**：A-05（架构审计 P2）
 > **日期**：2026-12-06
-> **状态**：Step 1-10 完成（Step 10：ADD 四阶段审计 + 提交前异构复审 PASS-WITH-COMMENTS 0 P1/0 P2/1 P3 已处置）；**待用户「提交」指令收口**（D7/X8/DOC 同提交验证 + §13 定稿随 commit 回填）。
+> **状态**：**批次关闭**——Step 10 完成 + D7/X8 闭环（commit `f2e6a9b` 推送，CI run `47676111461` 四 job 全绿）；验收统计 62/62 全通过。
 > **上游**：[RESEARCH](RESEARCH_a_05_service_config_wiring.md) / [DESIGN](DESIGN_a_05_service_config_wiring.md) / [IMPL](IMPL_a_05_service_config_wiring.md)
 > **基线**：`6a4e197`；collect **1812**；service 子集 **25 passed**；全量 **1811 passed + 1 skipped**（A-02 收口）；mypy 168 files 0；black 355；lint-imports 3 kept。
 > **目标终态**：collect 约 **1820**；mypy **168 files 0**；black **356**；p060b **38** / HM **8** / golden **25** 不变；lint-imports **3 kept**；`uv lock --check` exit 0；NUMBA 子集 **80**；`-k a05` **11**。
@@ -30,7 +30,7 @@
 - [x] **D4** 默认路径零漂移：不设 env/不传 settings 时 7 类参数与基线逐个相等（T-A05-07；p060b 38 / p054 子集）。
 - [x] **D5** `ServiceSettings` 公开字段与 env 名逐字不变；既有构造点全部兼容（T-A05-08）。
 - [x] **D6** 全门禁绿（§5）；红→绿读数入档（§6）。
-- [ ] **D7** 四文档 + PROGRESS/CHANGELOG 同提交（§7）。
+- [x] **D7** 四文档 + PROGRESS/CHANGELOG 同提交（§7）。读数：commit `f2e6a9b` 13 文件同提交；CI run `47676111461` 四 job 全绿。
 - [x] **D8** 无新第三方依赖；mypy 168 files 0；lint-imports 3 kept。
 - [x] **D9** 回退点（IMPL §6）完整可逆、接口-回退绑定齐全；默认值未变、无数据迁移。
 - [x] **D10** 未决项/观察项处置与 DESIGN §10 一致；无未登记派生需求。
@@ -102,13 +102,14 @@
 
 ## 7. 文档同步验收（Step 10 同提交）
 
-- [ ] **DOC1** `docs/RESEARCH_a_05_service_config_wiring.md`（含 Step 2 两轮复审）。
-- [ ] **DOC2** `docs/DESIGN_a_05_service_config_wiring.md`（含 Step 4 两轮复审）。
-- [ ] **DOC3** `docs/IMPL_a_05_service_config_wiring.md`（含 Step 6 两轮复审 + Step 9 读数回填）。
-- [ ] **DOC4** 本 CHECKLIST（Step 8/9/10 勾选与 ADD 矩阵回填）。
-- [ ] **DOC5** `docs/PROGRESS.md`：§1.1/§1.2 快照 + §1.4.1 A-05 行 + §3.148 批次记录。
-- [ ] **DOC6** `CHANGELOG.md`：Added（LoopSettings/配置分层）与 Changed（配置生效、env 校验 fail-fast）各一条。
-- [ ] **DOC7** 代码注释/docstring 与新行为一致；无「配置不生效」过期注释。
+- [x] **DOC1** `docs/RESEARCH_a_05_service_config_wiring.md`（含 Step 2 两轮复审）。
+- [x] **DOC2** `docs/DESIGN_a_05_service_config_wiring.md`（含 Step 4 两轮复审）。
+- [x] **DOC3** `docs/IMPL_a_05_service_config_wiring.md`（含 Step 6 两轮复审 + Step 9 读数回填）。
+- [x] **DOC4** 本 CHECKLIST（Step 8/9/10 勾选与 ADD 矩阵回填）。
+- [x] **DOC5** `docs/PROGRESS.md`：§1.1/§1.2 快照 + §1.4.1 A-05 行 + §3.148 批次记录。
+- [x] **DOC6** `CHANGELOG.md`：Added（LoopSettings/配置分层）与 Changed（配置生效、env 校验 fail-fast）各一条。
+- [x] **DOC7** 代码注释/docstring 与新行为一致；无「配置不生效」过期注释。
+- 以上 7 文档与代码同提交：commit `f2e6a9b`（13 文件，+1884/−90）。
 
 ---
 
@@ -121,7 +122,7 @@
 - [x] **X5** bus 的 (stream, group) 参数在 **7 处引用**一致（6 处 `p054:orders` stream + 1 处 `p054-relay` group，即原 bus.py L118/141/147/152/163/173/183），无残留字面量（T-A05-01 静态 + 行为断言）。
 - [x] **X6** `stream_add`/`stream_read` 显式 stream 优先（p060b b06a + T-A05-01）。
 - [x] **X7** 无新第三方依赖；`typing.Self` 在 requires-python ≥3.11 可用；lint-imports 3 kept。
-- [ ] **X8** 文档与代码同提交；CHANGELOG 明示配置生效与 fail-fast 行为变更。
+- [x] **X8** 文档与代码同提交；CHANGELOG 明示配置生效与 fail-fast 行为变更。读数：commit `f2e6a9b` 13 文件同提交（CHANGELOG Added/Changed 各一条明示配置生效 + 非法 env fail-fast）；CI run `47676111461` 四 job 全绿（test 3.12 4m45s / test 3.11 3m38s / lock-check 9s / arch-check 53s）。
 - [x] **X9** 无未取证的 ✅；红→绿两读数真实入档（§6）。
 
 ---
@@ -178,7 +179,7 @@
 | X6 显式流优先 | G5 b06a + T-A05-01 | **38 passed** + **8 passed** | p060b | E1 |
 | D6 / D8 门禁 | G1-G16 | 全绿（读数见 §5） | §5 | E1 |
 | C1-C7 | git diff + G2 | 5 生产 + 2 测试文件；G2 **8 passed** | 本次 diff | E1/E2 |
-| DOC1-DOC7 | 人工核对 | DOC1-4 内容定稿（复审记录齐）；DOC5（PROGRESS §1.1/§1.2/§1.4.1/§3.148）与 DOC6（CHANGELOG Added/Changed 各一）已落盘；DOC7 经 grep 实证无「配置不生效」过期注释、`_ensure_group`/`assemble`/`_build_from_env` docstring 已描述新行为；「同提交」验证随 commit 回填 | 本次 diff | E2 |
+| DOC1-DOC7 | 人工核对 | 7 文档随代码同提交（commit `f2e6a9b`，13 文件 +1884/−90）；DOC1-4 复审记录齐、DOC5（PROGRESS §1.1/§1.2/§1.4.1/§3.148）/ DOC6（CHANGELOG 两条）/ DOC7（grep 无过期注释 + docstring 已更新）全部落盘 | `git show --stat f2e6a9b` | E1 |
 | 红→绿 | §6 | 6 段读数入档（S1 红 → S5 全绿） | §6 | E1 |
 
 ---
@@ -199,12 +200,14 @@
 
 | 类别 | 总数 | 通过 | 失败 | 待办 |
 |---|---|---|---|---|
-| 文档一致性 | 15 | 8 | 0 | 7 |
-| 功能 | 10 | 9 | 0 | 1 |
+| 文档一致性 | 15 | 15 | 0 | 0 |
+| 功能 | 10 | 10 | 0 | 0 |
 | 接口 | 7 | 7 | 0 | 0 |
-| 不变式 | 9 | 8 | 0 | 1 |
+| 不变式 | 9 | 9 | 0 | 0 |
 | 错误处理 | 6 | 6 | 0 | 0 |
 | 性能 | 0 | 0 | 0 | 0 |
 | 兼容性 | 4 | 4 | 0 | 0 |
-| ADD 审计 | 11 | 0 | 0 | 11 |
-| **总计** | **62** | **42** | **0** | **20** |
+| ADD 审计 | 11 | 11 | 0 | 0 |
+| **总计** | **62** | **62** | **0** | **0** |
+
+> **定稿注（2026-12-07）**：ADD 审计 11 行依据 = §11 矩阵读数（Step 9/10 回填）+ 四阶段审计通过（§12 复审确认）；文档一致性余 7 项（DOC1-7）随 commit `f2e6a9b` 同提交验证闭合；D7/X8 随 CI run `47676111461` 四 job 全绿闭合。
