@@ -256,6 +256,27 @@ class TradingGateway:
             signal_ts=request.signal_ts,
         )
         request = replace(request, client_order_id=coid)
+        # A-23：现金账户卖出不得超过账本持仓（fail-closed；D15 无合法负持仓）
+        if request.side == "SELL":
+            held = {p.asset: p.quantity for p in self._ledger.snapshot().positions}.get(
+                request.asset, 0.0
+            )
+            if request.quantity > held + 1e-9:
+                self._audit(
+                    EventType.AUDIT_ORDER,
+                    coid,
+                    "rejected",
+                    reason="position_insufficient",
+                    available=held,
+                    requested=request.quantity,
+                    ts=ts,
+                )
+                return SubmitResult(
+                    False,
+                    coid,
+                    OrderState.REJECTED,
+                    reasons=("position_insufficient",),
+                )
         if request.side == "BUY":  # ⑥
             base_price = request.price if request.price is not None else ctx.price
             self._ledger.reserve(

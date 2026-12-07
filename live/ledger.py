@@ -128,6 +128,12 @@ class Ledger:
                     raise LedgerError(f"insufficient cash for fill {fill.fill_key}")
                 cash -= actual
         else:
+            held = self._positions.get(fill.asset, PositionLot(fill.asset, 0.0, 0.0)).quantity
+            if fill.quantity > held + _EPS:
+                raise LedgerError(
+                    f"sell exceeds position {fill.asset}: "
+                    f"hold {held:.6f} < sell {fill.quantity:.6f}"
+                )
             cash += fill.quantity * fill.price  # 现金变动 = −amount（卖出 amount<0，F-I3）
             cash -= fill.fee
 
