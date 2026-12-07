@@ -75,3 +75,48 @@ jobs:
 
       - name: Dependency direction contracts
         run: lint-imports
+
+  install-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: "0.11.14"
+      - name: Build wheel
+        run: uv build --wheel --out-dir "$RUNNER_TEMP/wheel"
+      - name: Assert wheel contents
+        working-directory: ${{ runner.temp }}
+        run: |
+          python - <<'PY'
+          import glob
+          import zipfile
+
+          wheel = glob.glob("wheel/*.whl")
+          assert len(wheel) == 1, wheel
+          names = zipfile.ZipFile(wheel[0]).namelist()
+          tops = {n.split("/")[0] for n in names}
+          got = {t for t in tops if not t.endswith(".dist-info")}
+          expected = {
+              "agents", "batch_backtest", "core", "factor_library", "filter",
+              "live", "order_strategy", "services", "strategies",
+              "strategy_evaluation", "web", "cli.py",
+          }
+          assert got == expected, (sorted(got), sorted(expected))
+          assert not any(n.startswith("tests/") for n in names)
+          print("wheel-contents-ok", len(names))
+          PY
+      - name: Install wheel into clean venv
+        working-directory: ${{ runner.temp }}
+        run: |
+          python -m venv install-venv
+          install-venv/bin/python -m pip install --upgrade pip
+          install-venv/bin/python -m pip install wheel/*.whl
+      - name: Import smoke and console script
+        working-directory: ${{ runner.temp }}
+        run: |
+          install-venv/bin/python -I -c "import agents, batch_backtest, core, factor_library, filter, live, order_strategy, services, strategies, strategy_evaluation, web, cli; print('install-import-ok')"
+          install-venv/bin/factor-trading --help

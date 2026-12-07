@@ -26,7 +26,9 @@
 >
 > **2026-12-07 A-05 Step 9 实测（代码未提交）**: 全量 **1819 passed + 1 skipped**（终态复跑 162.57s）/ collect **1820** / 新文件 `test_a05_service_config_wiring` **8** / `-k a05` **11**（8 新增 + 3 既有同名匹配）/ `-k p060b` **38** / HM **8** / service 子集 **25** / `-k golden` **25**（零 diff）/ mypy **168 files 0** / black **356 unchanged** / lint-imports **3 kept** / `uv lock --check` exit 0 / `NUMBA_DISABLE_JIT` **80 passed** / `verify_p015` **28 断言 + 1 豁免** 全 PASS（B4 `G2.qty max|Δ|=5.821e-11`、`I5 offset=-10000.000000` 与 APPENDIX §2 一致）。
 >
-> 演进：P-014 收口 635 passed / 71 文件 → A-01a → A-01b1（`-k a01a` 11、`-k a01b` 13）→ A-01b2（collect 1742 → 收尾轻批 1748）→ A-01b3（collect 1776）→ A-01c（collect 1798）→ A-02（collect 1812）→ A-05（collect 1820，未提交）。U-001/U-005 已关闭。
+> **2026-12-07 A-03+A-04 Step 9 实测（代码未提交）**: 全量 **1819 passed + 1 skipped**（355.42s）/ collect **1820**（Δ=0，无新增用例）/ wheel 顶层 **12 项 / 145 文件** / 安装态 import **12 项** + `factor-trading --help` exit 0 / editable 探针全成功 / `uv lock --check` exit 0（**139 → 124** packages，diff **317 删除 / 0 新增**，恰为 15 项独占闭包）/ `-k a05` **11** / `-k p060b` **38** / HM **8** / `-k golden` **25**（零 diff）/ mypy **168 files 0** / black **356 unchanged** / lint-imports **3 kept** / `NUMBA_DISABLE_JIT` **80 passed** / `verify_p015` **28 断言 + 1 豁免** 全 PASS。红态：wheel 顶层仅 `Factor_Trading_v3_0`、console exit 1（`No module named 'cli'`）。
+>
+> 演进：P-014 收口 635 passed / 71 文件 → A-01a → A-01b1（`-k a01a` 11、`-k a01b` 13）→ A-01b2（collect 1742 → 收尾轻批 1748）→ A-01b3（collect 1776）→ A-01c（collect 1798）→ A-02（collect 1812）→ A-05（collect 1820，未提交）→ A-03+A-04（collect 1820 不变；依赖 139 → 124，未提交）。U-001/U-005 已关闭。
 
 | 场景 | 结果 | 证据 |
 |------|------|------|
@@ -256,8 +258,8 @@
 |---|---|---|---|---|---|
 | A-01 | **P1** | V3 成交语义修正 + 结果限制标记（选股按方向 / 整手与成本标记 / 掩码缺失拒绝运行） | P1-1 | A-01b（lag/掩码拒绝/现金守卫/整手） | done（A-01a 2026-12-04 → A-01b1/b2/b3 2026-12-05 → A-01c `2323241` CI run `47621654504` 四 job 全绿 2026-12-06，五批全关） |
 | A-02 | **P1** | 守护线程容错 + 存活监控 + readiness（relay/consumer/market） | P1-2 | — | done（2026-12-06，Step 1-10 完成：`services/runtime.py`（仅 stdlib）+ 6 服务文件 + 14 新测试；全量 **1811+1** / collect **1812** / mypy **168·0** / black **355**；ADD 四阶段审计 + 提交前异构复审 pass；**代码+文档待同提交**，详见 §3.147 与 [CHECKLIST_a_02](CHECKLIST_a_02_service_thread_resilience.md)） |
-| A-03 | **P1** | 打包声明补全 + 安装态 CI（`import live/services/...`） | P1-3 | — | pending |
-| A-04 | P2 | 依赖分层修正 + 死依赖清理（复核降级：celery/sqlalchemy/pymysql/psycopg2 零导入） | P1-4 | 与 A-03 可合批 | pending |
+| A-03 | **P1** | 打包声明补全 + 安装态 CI（`import live/services/...`） | P1-3 | — | done（2026-12-07，与 A-04 合批，Step 1-10 完成：`packages.find` 白名单 11 顶层包 + `py-modules=["cli"]`，移除 `Factor_Trading_v3_0` 命名空间；新增 CI job `install-check`（build → wheel 白名单断言 → 干净 venv 全依赖安装 → cwd 外 `python -I` import smoke → console）；wheel 顶层 **12 项**、安装态 import + `--help` 全绿（修复前 console exit 1）；ADR-016 决策②修订；全量 **1819+1** / collect **1820** / mypy **168·0** / black **356**；ADD 四阶段审计 + 提交前异构复审 pass；**代码+文档待同提交**，详见 §3.149 与 [CHECKLIST_a_03_a_04](CHECKLIST_a_03_a_04_packaging.md)） |
+| A-04 | P2 | 依赖分层修正 + 死依赖清理（复核降级：celery/sqlalchemy/pymysql/psycopg2 零导入） | P1-4 | 与 A-03 可合批 | done（2026-12-07，与 A-03 合批：删除必装 `celery/sqlalchemy/pymysql/psycopg2-binary` + `pytest` 移出必装（dev extra 已有）；`uv lock` **139 → 124** packages，diff **317 删除 / 0 新增**恰为 15 项独占闭包，`uv lock --check` exit 0；子集读数全部不变，详见 §3.149 与 [CHECKLIST_a_03_a_04](CHECKLIST_a_03_a_04_packaging.md)） |
 | A-05 | P2 | 服务配置贯通（bus/loop/settings；stream/group/channel/autoclaim） | P2-1 / P2-2 | A-02 | done（2026-12-07，Step 1-10 完成：`LoopSettings` 分层 + `SyncRedisBus(stream_key, group)` + `ConsumerLoop.autoclaim_idle_ms` + `assemble(settings)` None 哨兵 + market 接线；全量 **1819+1** / collect **1820** / `-k a05` **11** / mypy **168·0** / black **356**；ADD 四阶段审计 + 提交前异构复审 pass；commit `f2e6a9b`（13 文件，+1884/−90）+ CI run `47676111461` 四 job 全绿，验收统计 62/62，详见 §3.148 与 [CHECKLIST_a_05](CHECKLIST_a_05_service_config_wiring.md)） |
 | A-06 | P3 | `stream_pending` 计数上限修正（>10k 积压；复核降级：仅监控读数） | P2-2 | A-05 | pending |
 | A-07 | P2 | 只读快照权益估值（`equity = cash + Σ(qty×last)`） | P2-3 | — | pending |
@@ -4087,4 +4089,17 @@ L2 两项 + L4 全部落地 → P-011 golden 全局基线 → P-011 统计规范
 - **提交前异构复审（RULE-5，独立 agent 只读重放）**：**PASS-WITH-COMMENTS（0 P1 / 0 P2 / 1 P3）**——E1 11 项门禁全复现一致（含全量重放 1819+1 / 164.25s）；E3 静态对照全过（bus 零字面量 / main 同源 / config 字段逐字相等 / 文档读数一致）；1 P3 已补注（X5 grep 口径漏列 `InMemoryBusAdapter` 既有默认），见 [CHECKLIST_a_05 §12](CHECKLIST_a_05_service_config_wiring.md)。
 - **提交**：`f2e6a9b`（13 文件，+1884/−90）推送至 `origin/master`（`6a4e197..f2e6a9b`）；CI run **47676111461** 四 job 全绿——`test (3.12)` 4m45s / `test (3.11)` 3m38s / `lock-check` 9s / `arch-check` 53s；D7/X8 闭环，验收统计 62/62 全通过。
 - **状态**：**A-05 批次关闭**——Spec Workflow 十步 + ADD 四阶段审计 + 提交前异构复审（0 P1/0 P2/1 P3 已处置）+ 提交 + CI 全链闭环。未决承接：O-A05-1..5 观察项记录不实现；A-06（`stream_pending` >10k）/ A-18（产物路径）/ A-19（键前缀）后续批次。
+
+### 3.149 A-03 + A-04 合批：打包声明补全 / 安装态 CI + 依赖分层修正（2026-12-07）
+
+- **触发**：用户「执行A-03 + A-04 合批 执行step1 遵守spec workflow规范」；沿用 `SPEC_PROCESS` v1.7.4 十步（T1 档：packaging = 契约/真值源级改动）；架构审计 P1-3 / P1-4 立项（§1.4.1 A-03/A-04）；E2 探针先行（RESEARCH §3 P1-P5）。
+- **范围**：[pyproject.toml](../pyproject.toml)（依赖段删 `celery/sqlalchemy/pymysql/psycopg2-binary/pytest` 5 行 + `[tool.setuptools]` 改 `py-modules=["cli"]` + `packages.find` 白名单 11 顶层包，删 `packages` 数组与 `package-dir`）+ [uv.lock](../uv.lock)（`uv lock` 再生，139 → **124** packages）+ [.github/workflows/tests.yml](../.github/workflows/tests.yml)（新增独立 `install-check` job）+ [README.md](../README.md)（安装节 + Python 3.11+ 对齐）+ [DECISIONS.md](DECISIONS.md)（ADR-016 决策②修订）+ [CHANGELOG.md](CHANGELOG.md)（两条）+ 根/core `__init__.py` docstring。**生产业务代码零改动**；diff **8 文件 +82/−343**。
+- **语义**：
+  - 打包修复（A-03）：wheel 顶层由单命名空间 `Factor_Trading_v3_0/`（55 文件）变为 **12 项**（11 顶层包 + `cli.py`，145 文件，递归含 `live.adapters` / `web.streamlit_app` / `web.streamlit_app.pages`）；安装态 12 项 import 与 `factor-trading --help` 全部可用（修复 E2 实证的 console exit 1）。
+  - 安装态门禁（防假绿三要素）：`install-check` job = build wheel → zipfile 白名单断言 → 干净 venv **全依赖**安装 → `working-directory: runner.temp` + `python -I` import smoke → console `--help`（杜绝现有 CI 三 job 仓库根 cwd 兜底的假绿根因）。
+  - 依赖收缩（A-04）：必装不含 DB/队列驱动与 pytest；`redis` 保留（services 真实使用）；lock 删除 15 项独占闭包（`click`/`python-dateutil`/`typing-extensions`/`tzdata` 等共用者保留）。
+- **TDD 证据（红→绿）**：S1 红——wheel 断言失败（顶层 `['Factor_Trading_v3_0']`，`HAS_CLI/HAS_LIVE=False`）+ `import cli` / `--help` 均 **exit 1** `ModuleNotFoundError: No module named 'cli'`；S2 绿——12 顶层 / 145 文件（首跑 13 项为 stale `build/lib` 残留，清理后复现，登记 **DR-2 构建卫生**）、`install-import-ok`、console exit 0；S3 绿——lock diff **317 删除 / 0 新增** 恰为白名单、重装后安装态仍绿；S4/S5 文档与全门禁绿。
+- **门禁实测**：collect **1820**（Δ=0）/ 全量 **1819 passed + 1 skipped**（355.42s）/ `-k a05` **11** / `-k p060b` **38** / HM **8** / `-k golden` **25**（零 diff）/ mypy **168 files 0** / black **356** / lint-imports **3 kept** / `uv lock --check` exit 0 / `NUMBA_DISABLE_JIT` **80 passed** / P-015 **28 断言 + 1 豁免** exit 0 / editable 探针（仓库外 venv `-e .` → cwd 外 import + `--help`）全成功 / 全仓 `Factor_Trading_v3_0` 引用 **0**。
+- **ADD 四阶段审计 + 提交前异构复审（RULE-5，独立 agent 只读重放）**：**PASS-WITH-COMMENTS（0 P1 / 0 P2 / 2 P3）**——Phase 0-4 全 PASS（D1-D11 逐条落实、无静默偏离、防假绿三要素真实成立）；E1 重放全过：子集 **11/38/8/25**（golden 零 diff）/ mypy **168·0** / black **356** / lint **3 kept** / lock **124** 且删除集恰 15 项 / pyproject diff 恰删 5 行 / `Factor_Trading_v3_0` 全仓 **0** / **全量重放 1819+1**（177.27s）；E3 静态对照一致（YAML 可解析、CHANGELOG 读数、CHECKLIST §13 算术、PROGRESS 三处）。2 P3：CHECKLIST 定稿滞后（已处置）+ tests.yml 缺尾换行（已补）。
+- **状态**：Step 1-10 完成；**代码+文档待同提交**（D7/X8 随提交与 CI run 闭环）；O-A03-1..4 / O-A04-1..3 观察项记录不实现；A-17（black/覆盖率门禁）后续批次。
 

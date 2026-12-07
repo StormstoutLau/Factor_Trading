@@ -228,10 +228,15 @@ Lightweight local factor storage：`metadata.json` 存元数据 + 每因子一�
 ### Pip
 
 ```bash
-pip install -e .            # core only
-pip install -e ".[web]"     # with Streamlit dashboard
-pip install -e ".[dev]"     # with dev tools (pytest, mypy, black)
+pip install .                    # 安装发行包：11 个顶层包 + factor-trading CLI
+pip install ".[dev,services]"    # 开发 + 服务层
+pip install -e .                 # core only（editable）
+pip install -e ".[web]"          # with Streamlit dashboard
+pip install -e ".[dev]"          # with dev tools (pytest, mypy, black)
 ```
+
+> `pytest` 不再随必装依赖安装；源码目录内直接 `python -m pytest` 仍按 `testpaths` 生效，
+> 测试环境请用 `pip install -e ".[dev]"`（或 `uv sync --all-extras`）。
 
 ### Docker (Recommended)
 
@@ -248,7 +253,7 @@ uv sync --all-extras
 
 ### Requirements
 
-- Python 3.10+
+- Python 3.11+
 - Core: numpy, pandas, scipy, matplotlib, seaborn
 - Optimization: cvxpy
 - Storage: JSON metadata + Parquet per factor (needs `pyarrow` or `fastparquet`; CSV fallback)
@@ -265,7 +270,7 @@ locally.
 
 ### Choose the interpreter explicitly (Windows)
 
-The project supports Python 3.10+; CI runs 3.10 / 3.11 / 3.12. If `python` on your PATH
+The project supports Python 3.11+; CI runs 3.11 / 3.12. If `python` on your PATH
 resolves to another install (e.g. an Anaconda environment without the project dependencies),
 pick the version explicitly:
 

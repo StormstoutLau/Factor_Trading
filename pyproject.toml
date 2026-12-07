@@ -38,18 +38,13 @@ dependencies = [
     "scikit-learn>=1.3.0",
     "statsmodels>=0.14.0",
     "plotly>=5.14.0",
-    "sqlalchemy>=2.0.0",
-    "pymysql>=1.0.0",
-    "psycopg2-binary>=2.9.0",
     "redis>=4.5.0",
-    "celery>=5.3.0",
     "requests>=2.31.0",
     "beautifulsoup4>=4.12.0",
     "lxml>=4.9.0",
     "pyyaml>=6.0",
     "toml>=0.10.0",
     "python-dotenv>=1.0.0",
-    "pytest>=7.4.0",
 ]
 
 [project.scripts]
@@ -85,17 +80,26 @@ services = [
 "Issues" = "https://github.com/StormstoutLau/Factor_Trading/issues"
 
 [tool.setuptools]
-# TD-1.2 (ADR-016): 最小子包化 — 只声明 factor_pipeline 实际依赖的包
-# (根 + core, data_v3 位于 core/ 下). 其他子包 (agents/filter/etc.) 可在
-# 需要时追加. Factor_Trading_v3.0 自身仍可在 cwd 下用 `from core.X import`.
-packages = [
-    "Factor_Trading_v3_0",
-    "Factor_Trading_v3_0.core",
-]
+# ADR-016（2026-12-07 修订）：顶层包显式白名单 + cli 单文件模块。
+# 新增顶层包须在此 include 追加（与「按需追加」语义一致）。
+py-modules = ["cli"]
 
-[tool.setuptools.package-dir]
-"Factor_Trading_v3_0" = "."
-"Factor_Trading_v3_0.core" = "core"
+[tool.setuptools.packages.find]
+where = ["."]
+exclude = ["build*", "dist*", "tests*", "docs*"]
+include = [
+    "core*",
+    "live*",
+    "services*",
+    "strategies*",
+    "filter*",
+    "agents*",
+    "batch_backtest*",
+    "factor_library*",
+    "order_strategy*",
+    "strategy_evaluation*",
+    "web*",
+]
 
 [tool.black]
 line-length = 100
