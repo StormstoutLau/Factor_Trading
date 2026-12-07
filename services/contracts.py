@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol, Sequence
 
 
@@ -31,6 +31,7 @@ class SnapshotDTO:
     account: dict
     recovery_state: str
     degraded: bool = False
+    market: dict = field(default_factory=dict)
 
 
 class EventPublisher(Protocol):

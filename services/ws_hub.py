@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import time
 from collections import deque
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 
+from services.account_snapshot import build_account_view, normalize_tick
 from services.contracts import ErrorCode, ServiceError, orders_to_dicts
 
 
@@ -45,6 +47,7 @@ class ConnectionHub:
         self.paused = False  # p054:admin 同步（F-I9）；只影响行情，不触订单
         self._clock = clock
         self._connections: list[ConnectionState] = []
+        self._latest: dict[str, dict[str, float]] = {}
 
     def set_paused(self, paused: bool) -> None:
         self.paused = paused
@@ -92,8 +95,19 @@ class ConnectionHub:
 
     # ---------- 行情（可丢/可合并） ----------
 
+    def latest_ticks(self) -> dict[str, dict[str, float]]:
+        """最新价只读副本（list() 快照消除 dict 迭代竞态，DR-3）。"""
+        return {symbol: dict(tick) for symbol, tick in list(self._latest.items())}
+
+    def _remember(self, tick: dict) -> None:
+        normalized = normalize_tick(tick)
+        if normalized is not None:
+            symbol, payload = normalized
+            self._latest[symbol] = payload
+
     def broadcast_market(self, tick: dict, *, now: float | None = None) -> int:
         del now
+        self._remember(tick)  # D6：pause 只停推送，不停估值数据摄入
         if self.paused:  # broadcast-pause：只停行情推送（D19）
             return 0
         delivered = 0
@@ -116,25 +130,21 @@ class ConnectionHub:
 
     # ---------- 快照 ----------
 
-    def snapshot(self, store, *, limit: int = 200, recovery_state: str | None = None) -> dict:
+    def snapshot(
+        self,
+        store,
+        *,
+        limit: int = 200,
+        recovery_state: str | None = None,
+        latest_ticks: Mapping[str, Mapping[str, object]] | None = None,
+    ) -> dict:
         if store is None:
             raise ServiceError(ErrorCode.NOT_READY, "store missing")
         snap = store.snapshot()
         orders = list(orders_to_dicts(snap.orders[-limit:]))
         initial = float(store.get_meta("initial_cash") or 0.0)  # F-A1：writer 落 meta 基准
-        cash = initial
-        as_of = 0.0
-        lots: dict[str, float] = {}
-        for entry in snap.entries:
-            cash -= entry.amount + entry.fee
-            as_of = max(as_of, entry.ts)
-            if entry.kind == "fill":
-                lots[entry.asset] = lots.get(entry.asset, 0.0) + entry.quantity
-        positions = [
-            {"asset": asset, "quantity": qty}
-            for asset, qty in sorted(lots.items())
-            if abs(qty) > 1e-12
-        ]
+        ticks = self.latest_ticks() if latest_ticks is None else latest_ticks
+        view = build_account_view(snap.entries, initial_cash=initial, latest_ticks=ticks)
         state = recovery_state or store.get_meta("recovery_state") or "incomplete"
         return {
             "type": "snapshot",
@@ -142,21 +152,31 @@ class ConnectionHub:
             "recovery_state": state,
             "degraded": state == "degraded_positions",
             "orders": orders,
-            "positions": positions,
+            "positions": list(view.positions),
             "account": {
-                "cash": cash,
+                "cash": view.cash,
                 "reserved_cash": 0.0,
-                "equity_estimate": cash,
-                "as_of": as_of,
+                "market_value": view.market_value,
+                "equity": view.equity,
+                "equity_estimate": view.equity,
+                "pricing_degraded": view.pricing_degraded,
+                "missing_prices": list(view.missing_prices),
+                "as_of": view.as_of,
             },
-            "market": {},
+            "market": dict(view.market),
         }
 
     def snapshot_and_stream(
-        self, store, conn: ConnectionState, *, limit: int = 200, resume_last_seq: int = 0
+        self,
+        store,
+        conn: ConnectionState,
+        *,
+        limit: int = 200,
+        resume_last_seq: int = 0,
+        latest_ticks: Mapping[str, Mapping[str, object]] | None = None,
     ) -> tuple[dict, list[dict]]:
         """先注册（已发生）→ 读快照 → 过滤队列中 seq > snapshot.seq（C-15）。"""
-        snapshot = self.snapshot(store, limit=limit)
+        snapshot = self.snapshot(store, limit=limit, latest_ticks=latest_ticks)
         snapshot["resumed_from"] = resume_last_seq
         if resume_last_seq > snapshot["seq"]:
             return snapshot, [{"type": "error", "code": "stale_snapshot", "message": ""}]

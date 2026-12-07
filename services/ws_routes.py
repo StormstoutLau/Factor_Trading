@@ -46,6 +46,8 @@ def mount_ws(app: FastAPI) -> None:
         try:
             settings = app.state.settings
             limit = settings.ws_snapshot_orders_limit if settings is not None else 200
+            market_hub = app.state.market_hub
+            latest_ticks = market_hub.latest_ticks() if market_hub is not None else {}
             snapshot, pending = await anyio.to_thread.run_sync(
                 partial(
                     hub.snapshot_and_stream,
@@ -53,6 +55,7 @@ def mount_ws(app: FastAPI) -> None:
                     conn,
                     limit=limit,
                     resume_last_seq=resume_last_seq,
+                    latest_ticks=latest_ticks,
                 )
             )
             await ws.send_json(snapshot)

@@ -12,6 +12,7 @@ from typing import Any, cast
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 
+from services.account_snapshot import build_account_view
 from services.auth import (
     AuthRateLimiter,
     InMemoryTicketStore,
@@ -221,24 +222,27 @@ def create_app(
         if store is None:
             return SnapshotDTO(0, (), (), {}, "incomplete")
         snap = store.snapshot()
-        positions = []
         initial = float(store.get_meta("initial_cash") or 0.0)  # F-A1：writer 落 meta 基准
-        cash = initial
-        as_of = 0.0
-        for entry in snap.entries:
-            cash -= entry.amount + entry.fee
-            as_of = max(as_of, entry.ts)
-        for asset in sorted({e.asset for e in snap.entries if e.kind == "fill"}):
-            qty = sum(e.quantity for e in snap.entries if e.asset == asset and e.kind == "fill")
-            if abs(qty) > 1e-12:
-                positions.append({"asset": asset, "quantity": qty})
+        market_hub = app.state.market_hub
+        ticks = market_hub.latest_ticks() if market_hub is not None else {}
+        view = build_account_view(snap.entries, initial_cash=initial, latest_ticks=ticks)
         return SnapshotDTO(
             seq=snap.seq,
             orders=orders_to_dicts(snap.orders),
-            positions=tuple(positions),
-            account={"cash": cash, "reserved_cash": 0.0, "equity_estimate": cash, "as_of": as_of},
+            positions=view.positions,
+            account={
+                "cash": view.cash,
+                "reserved_cash": 0.0,
+                "market_value": view.market_value,
+                "equity": view.equity,
+                "equity_estimate": view.equity,
+                "pricing_degraded": view.pricing_degraded,
+                "missing_prices": list(view.missing_prices),
+                "as_of": view.as_of,
+            },
             recovery_state=(store.get_meta("recovery_state") or "incomplete"),
             degraded=(store.get_meta("recovery_state") == "degraded_positions"),
+            market=dict(view.market),
         )
 
     @app.get("/health/live")
@@ -280,6 +284,7 @@ def create_app(
             "account": snap.account,
             "recovery_state": snap.recovery_state,
             "degraded": snap.degraded,
+            "market": snap.market,
         }
 
     @app.get("/api/orders", dependencies=[Depends(reader_dep)])

@@ -396,8 +396,8 @@ Stream 条目字段：`event_id` / `seq` / `kind`（event_type）/ `payload`（c
 
 ```json
 {"type":"snapshot","seq":123,"server_ts":...,"recovery_state":"complete","degraded":false,
- "orders":[...],"positions":[...],"account":{"cash":...,"reserved_cash":...,"equity_estimate":...,"as_of":...},
- "market":{"600000.SH":{"last":10.5,"ts":...,"tick_seq":88}}}
+ "orders":[...],"positions":[...],"account":{"cash":...,"reserved_cash":0.0,"market_value":...,"equity":...,"equity_estimate":...,"pricing_degraded":false,"missing_prices":[],"as_of":...},
+ "market":{"600000.SH":{"last":10.5,"ts":...}}}
 {"type":"delta","seq":124,"events":[{"seq":124,"type":"order.status","payload":{...}}]}
 {"type":"market","tick_seq":89,"ticks":[{"symbol":"600000.SH","last":10.6,"ts":...}]}
 {"type":"pong","ts":...}
@@ -420,11 +420,11 @@ Stream 条目字段：`event_id` / `seq` / `kind`（event_type）/ `payload`（c
 |------|------|------|------|
 | GET | `/health/live` | 无 | 进程存活，恒 200 |
 | GET | `/health/ready` | 无 | Redis PING + `p054:trading:heartbeat` / `p054:consumer:heartbeat` 未过期 + `recovery_state ∈ {complete, degraded_positions}` + SQLite 可读；否则 503 + `reasons[]`（含 `db_uninitialized` / `stale_trading` / `stale_consumer` / `redis_down`） |
-| GET | `/api/snapshot` | reader | 与 WS snapshot 同 DTO（HTTP 轮询回退） |
+| GET | `/api/snapshot` | reader | 与 WS snapshot 同 DTO（含 `market`；HTTP 轮询回退） |
 | GET | `/api/orders?status=&limit=&offset=` | reader | 只读；`load_orders()` 内存过滤（自用规模；>1 万单再引入 SQL 过滤），默认 `limit=100`，上限 500 |
 | GET | `/api/orders/{coid}` | reader | 404 语义明确 |
 | GET | `/api/positions` | reader | 来自 `LedgerSnapshot.positions` |
-| GET | `/api/account` | reader | `cash/reserved_cash/equity_estimate/as_of`（成本口径，非市值） |
+| GET | `/api/account` | reader | `cash/reserved_cash/market_value/equity/equity_estimate/pricing_degraded/missing_prices/as_of`（市值口径：`equity = cash + market_value`；`reserved_cash` 恒 0 为只读边界） |
 | GET | `/api/events?after_seq=&limit=` | reader | `outbox_after`，默认 100、上限 500 |
 | POST | `/api/ws-ticket` | reader | 返回 `{"ticket":"...","expires_in":30}`；Redis `SET NX EX` |
 | POST | `/api/admin/broadcast-pause` | **admin** | `{"paused":true|false}`；只影响行情推送，不触碰订单路径 |
