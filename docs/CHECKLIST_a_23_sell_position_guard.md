@@ -2,7 +2,7 @@
 
 > **批次**：A-23（P2 现金账户卖出无持仓校验）
 > **日期**：2026-12-07
-> **状态**：**Step 10 完成**——ADD 四阶段审计 + 提交前异构复审（RULE-5）PASS-WITH-COMMENTS（0 P1 / 0 P2 / 4 P3 已处置，§12）；统计收敛 **55/56**（唯一待办 X8 = 提交闭环）；**未提交**，待用户提交指令。
+> **状态**：**批次关闭**——Step 10 完成 + X8 闭环（commit `9b70e40` 推送，CI run `47842382333` 五 job 全绿）；验收统计 **56/56** 全通过。
 > **上游**：[RESEARCH](RESEARCH_a_23_sell_position_guard.md) / [DESIGN](DESIGN_a_23_sell_position_guard.md) / [IMPL](IMPL_a_23_sell_position_guard.md)
 > **基线**：`3fa32f7`；collect **1820**；全量 **1819 passed + 1 skipped**；mypy **168 files 0**；black **356**；lint-imports **3 kept**；`uv lock --check` exit 0。
 > **目标终态**：collect **1830**（+10）；全量 **1829 passed + 1 skipped**；black **357**；mypy/lint/lock 不变；目标测试文件 **10/10**。
@@ -116,7 +116,7 @@
 - [x] **X5** 无新增依赖、无 API 签名变更：`GuardContext`/`SafetyGate`/`FillReport`/`OrderRequest` 零改动；`LedgerError` 复用。
 - [x] **X6** store-first 写序未被破坏：守卫在 `append_entries_with_events` 之前，非法 fill 永不落库。
 - [x] **X7** 门禁不劣化：全量/collect/mypy/black/lint/lock 读数符合 §5 目标。
-- [ ] **X8** 文档与代码同提交；行为变更（超卖拒绝 + 进程级 fail-closed + fresh-DB 约束）在 CHANGELOG/IMPL/PROGRESS 明示。（明示内容已成立：CHANGELOG A-23 条 / IMPL §7 / PROGRESS §3.150；**提交动作待用户指令**，commit sha 与 CI run 回填后本项闭环）
+- [x] **X8** 文档与代码同提交；行为变更（超卖拒绝 + 进程级 fail-closed + fresh-DB 约束）在 CHANGELOG/IMPL/PROGRESS 明示。读数：commit `9b70e40` 9 文件同提交（+1667/−1；CHANGELOG A-23 条明示行为变更）；CI run `47842382333` 五 job 全绿。
 
 ---
 
@@ -202,12 +202,12 @@
 | 文档一致性 | 14 | 14 | 0 | 0 |
 | 功能 | 9 | 9 | 0 | 0 |
 | 接口 | 4 | 4 | 0 | 0 |
-| 不变式 | 8 | 7 | 0 | 1 |
+| 不变式 | 8 | 8 | 0 | 0 |
 | 错误处理 | 7 | 7 | 0 | 0 |
 | 性能 | 0 | 0 | 0 | 0 |
 | 兼容性 | 4 | 4 | 0 | 0 |
 | ADD 审计 | 10 | 10 | 0 | 0 |
-| **总计** | **56** | **55** | **0** | **1** |
+| **总计** | **56** | **56** | **0** | **0** |
 
 > **Step 7 预填注**：文档一致性已成立 10 项 = R1-R7（四文档 + 三份复审记录齐备、U/O 有处置、基线已记录、工作树干净）+ DOC1-DOC3（RESEARCH/DESIGN/IMPL 落盘）；待办 4 项 = R8（Step 8 复审）+ DOC4-DOC6（CHECKLIST 定稿 / PROGRESS / CHANGELOG）。其余类别在 Step 9-10 逐项回填，不预填通过。
 >
@@ -216,3 +216,5 @@
 > **Step 9 更新（2026-12-07）**：D1-D9 / C1-C4 / T-A23-01..10 / T-C1..C4 / F5-S0..S6 全部通过；X1-X7 通过（X8 待提交）；DOC5/DOC6 通过、DOC1-DOC3 已含读数回填，仅 DOC4 待 Step 10 定稿；ADD 审计 10 行读数已入 §11 矩阵，待 Step 10 四阶段审计确认。统计收敛 **44 通过 / 0 失败 / 12 待办**。
 >
 > **Step 10 定稿注（2026-12-07）**：ADD 四阶段审计 + 提交前异构复审（RULE-5）PASS-WITH-COMMENTS（0 P1 / 0 P2 / 4 P3 已处置，§12；E1 含全量重放 1829+1 / 254.64s）；DOC1-DOC6 全部落盘（DOC4 本次定稿），文档一致性 **14/14**；ADD 审计 10 行依据 = §11 矩阵实测读数 + §12 四阶段审计确认。统计收敛 **55 通过 / 0 失败 / 1 待办**——唯一待办 **X8**（文档与代码同提交），待用户提交指令执行后回填 commit sha 与 CI run 闭环。
+>
+> **批次关闭注（2026-12-07）**：commit `9b70e40`（9 文件，+1667/−1）推送 `origin/master`（`3fa32f7..9b70e40`）；CI run `47842382333` **五 job 全绿**（lock-check 7s / install-check 53s / arch-check 1m6s / test 3.12 3m21s / test 3.11 4m25s，总 4m29s）；X8 闭环，统计收敛 **56/56**。

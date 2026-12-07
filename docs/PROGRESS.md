@@ -278,7 +278,7 @@
 | A-20 | P2 | 快照持仓重建忽略 `corporate_action`（WS/API 只统计 `kind=="fill"`；复核新增） | P2-3 | A-07 | pending |
 | A-21 | P3 | manifest 环境缺 `scipy/sklearn/cvxpy` 版本（复核新增） | P3-2 | — | pending |
 | A-22 | P3 | 指纹含绝对路径（`data_dir/output_dir` 原样入 `_fingerprint`；终审新增，E2 探针已证两指纹不等） | P3-2 | A-15 / A-21 | pending |
-| A-23 | P2 | 卖出无持仓校验（gateway 仅 BUY reserve / 11 个 Guard 均不读 `current_positions` / `ledger._apply_lot` 允许负持仓；终审新增） | P2-3 | — | in_progress（Step 9 TDD 红→绿完成，待 Step 10 提交） |
+| A-23 | P2 | 卖出无持仓校验（gateway 仅 BUY reserve / 11 个 Guard 均不读 `current_positions` / `ledger._apply_lot` 允许负持仓；终审新增） | P2-3 | — | done（A-23 2026-12-07，E2 探针 + TDD 红绿 `9b70e40` CI run `47842382333` 五 job 全绿） |
 
 ### 1.5 本批新增（2026-11-04 / 2026-11-05）
 
@@ -4116,5 +4116,5 @@ L2 两项 + L4 全部落地 → P-011 golden 全局基线 → P-011 统计规范
 - **TDD 证据（红→绿）**：S1 仅落测试文件 **8 failed / 2 passed**（T-A23-03/05 为防回归锁本就通过；失败原文：T-A23-01/02/06/07/08/10 `DID NOT RAISE`、T-A23-04/09 `assert True is False`）→ S2 落 ledger 守卫 **8 passed / 2 failed**（仅 gateway 04/09 红）→ S3 落 gateway 预检 **10 passed**。
 - **门禁实测**：collect **1830**（+10）/ 全量 **1829 passed + 1 skipped**（427.68s）/ 目标文件 **10 passed** / `-k a05` **11** / `-k p060b` **38** / HM **8** / `-k golden` **25**（零 diff）/ p053+p054 三文件 **26 passed** / mypy **168 files 0** / black **357** / lint-imports **3 kept** / `uv lock --check` exit 0（124 packages）/ `NUMBA_DISABLE_JIT` **80 passed** / P-015 **28 断言 + 1 豁免** exit 0。
 - **复审链**：Step 2 RESEARCH 两轮（PASS-WITH-COMMENTS，P1/P2 清零，3+1 P3 处置）；Step 4 DESIGN 两轮（第一轮 0 P1 / 1 P2 / 10 P3 → 第二轮 0 P1 / 0 P2 / 5 P3，全部处置）；Step 6 IMPL 两轮（第一轮 0 P1 / 1 P2 / 11 P3 → 第二轮 0 P1 / 1 P2 / 1 P3，全部处置，含 DR-1 DESIGN 红态修正）；Step 8 四文档一致性两轮（PASS-WITH-COMMENTS → PASS，5 P3 处置，机械读数入档）。
-- **状态**：**Step 10 完成**——ADD 四阶段审计（Phase 0-4 全 PASS）+ 提交前异构复审（RULE-5，独立 agent 只读重放）**PASS-WITH-COMMENTS（0 P1 / 0 P2 / 4 P3）**：E1 全门禁重放一致（含全量 1829+1 / 254.64s）、E3 静态对照一致（diff ↔ IMPL §3.1/§3.2 机械比对 IDENTICAL）；4 P3 均文档口径级已处置（IMPL DR-2 状态行偏离登记 / CHECKLIST 行数口径注 / DESIGN 代价字段惯例缺口接受 / PROGRESS 复审链计数修正）。CHECKLIST 统计收敛 **55/56**（唯一待办 X8 = 提交闭环）；**未提交**，待用户提交指令后回填 commit sha 与 CI run。未决承接：U-A23-1..6 / O-A23-1..5（DESIGN §10）。
+- **状态**：**A-23 批次关闭**——Spec Workflow 十步 + E2 探针先行 + TDD 红绿 + ADD 四阶段审计 + 提交前异构复审（0 P1/0 P2/4 P3 已处置）+ 提交 + CI 全链闭环。**提交**：`9b70e40`（9 文件，+1667/−1）推送 `origin/master`（`3fa32f7..9b70e40`）；CI run **`47842382333`** 五 job 全绿（lock-check 7s / install-check 53s / arch-check 1m6s / test 3.12 3m21s / test 3.11 4m25s，总 4m29s）；X8 闭环，验收统计 **56/56** 全通过。未决承接：U-A23-1..6 / O-A23-1..5（DESIGN §10，观察项记录不实现）。
 
