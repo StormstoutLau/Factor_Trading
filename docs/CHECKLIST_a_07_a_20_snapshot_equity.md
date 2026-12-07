@@ -2,7 +2,7 @@
 
 > **批次**：A-07 + A-20（P2，合批；终审 §6 整改顺序第 5 位）
 > **日期**：2026-12-08
-> **状态**：Step 9 完成（TDD 红→绿 + 门禁全绿，见 §5/§6）；**Step 10 完成**——IMPL 读数回填（DOC3）+ RULE-5 提交前异构复审 PASS-WITH-COMMENTS（0 P1 / 0 P2 / 3 P3 全处置，见 §12）+ ADD 矩阵定稿（§11）；feat 提交即代码+文档同提交（X10 的 docs 侧闭环随 CI 后批次关闭提交）；**代码未提交，CI 待回填**。
+> **状态**：**批次关闭**——Step 10 完成 + X10 闭环（feat commit `80c8b82` 推送，CI run `47897021854` 五 job 全绿：test 3.11 4m16s / test 3.12 5m25s / install-check 45s / lock-check 8s / arch-check 50s）；验收统计 **78/78** 全通过。
 > **上游**：[RESEARCH](RESEARCH_a_07_a_20_snapshot_equity.md)（Step 2 两轮 PASS）/ [DESIGN](DESIGN_a_07_a_20_snapshot_equity.md)（Step 4 两轮 PASS）/ [IMPL](IMPL_a_07_a_20_snapshot_equity.md)（Step 6 两轮复审闭环，第二轮 P3 已处置）
 > **基线**：`3263de3`；collect **1830**；全量 **1829 passed + 1 skipped**；mypy **168 files 0**；black **357**；lint-imports **3 kept**；`uv lock --check` exit 0。
 > **目标终态**：collect **1840**（+10）；全量 **1839 passed + 1 skipped**；mypy **169·0**；black **359**；lint/lock 不变；目标测试文件 **10/10**。
@@ -34,7 +34,7 @@
 - [x] **D7** `market` 映射仅含持仓且价格有效的标的，`{last, ts}`；WS 与 REST `/api/snapshot` 同含。DoR：C1/C2/C3/C5；DoD：T-A07-01/03 通过。
 - [x] **D8** `SnapshotDTO.market` 为末尾默认字段，既有位置参数调用（`api.py` L222）与既有快照形状测试零回归。DoR：C2；DoD：T-C5 通过。
 - [x] **D9** 门禁不回归：全量 **1839+1**、collect **1840**、mypy **169·0**、black **359**、lint **3 kept**、`uv lock --check` exit 0（G1-G7 实测见 §5）。
-- [ ] **D10** 文档同步：CHANGELOG 一条（行为变更）+ PROGRESS §3.151/§1.4.1 + DESIGN_p054 L398-400/L423/L427 口径回写，读数与 Step 9 实测一致（DOC1-DOC7）。**现状**：CHANGELOG/DESIGN_p054/§3.151 已落；§1.4.1 翻 done 随 CI 后 docs 提交（本项与 X10/DOC5 同批闭环）。
+- [x] **D10** 文档同步：CHANGELOG 一条（行为变更）+ PROGRESS §3.151/§1.4.1 + DESIGN_p054 L398-400/L423/L427 口径回写，读数与 Step 9 实测一致（DOC1-DOC7）。
 - [x] **D11** 回退点完整可逆（IMPL §4）：按 I-6→I-7→I-4/I-3→I-5→I-2/I-1→I-8→I-9 顺序可回退；无依赖变更、无数据迁移、无持久化格式变化。
 
 ---
@@ -109,8 +109,8 @@
 - [x] **DOC1** `docs/RESEARCH_a_07_a_20_snapshot_equity.md`（Step 2 两轮复审已回填）。
 - [x] **DOC2** `docs/DESIGN_a_07_a_20_snapshot_equity.md`（Step 4 两轮复审 + R-11 + D/T 编号映射承接）。
 - [x] **DOC3** `docs/IMPL_a_07_a_20_snapshot_equity.md`（Step 6 两轮复审 + Step 9 读数回填（§5/§7） + DR-1..3）。
-- [ ] **DOC4** 本 CHECKLIST（Step 8/9/10 勾选与 ADD 矩阵回填）。**现状**：Step 8/9/§11/§12 已回填；D10/X10/DOC5 与 §13 终态（78/78）随 CI 后 docs 提交闭环。
-- [ ] **DOC5** `docs/PROGRESS.md`：§1.4.1 A-07/A-20 状态翻转 + §3.151 批次记录（E2/红绿/门禁/复审/DR）。**现状**：§3.151 已落（Step 1-10 记录待 docs 提交补 CI）；§1.4.1 翻 done 随 docs 提交。
+- [x] **DOC4** 本 CHECKLIST（Step 8/9/10 勾选与 ADD 矩阵回填）。
+- [x] **DOC5** `docs/PROGRESS.md`：§1.4.1 A-07/A-20 状态翻转（done，`80c8b82` + CI run `47897021854`）+ §3.151 批次记录（E2/红绿/门禁/复审/DR/CI）。
 - [x] **DOC6** `CHANGELOG.md`：A-07+A-20 一条（Changed），读数与实测一致。
 - [x] **DOC7** `docs/DESIGN_p054_service_layer.md`：L398-400（account/market 示例）、L423（同 DTO 含 market）、L427（市值口径 + reserved 边界）。
 
@@ -127,7 +127,7 @@
 - [x] **X7** pause 语义：暂停不推送但 latest 缓存继续更新（T-A07-05）。
 - [x] **X8** 门禁不劣化：全量/collect/mypy/black/lint/lock 符合 §5 目标（G1-G7 实测）。
 - [x] **X9** 行为变更明示：`equity_estimate` 口径变更、A-20 持仓修正、REST `/api/snapshot` 增 `market` 在 CHANGELOG/IMPL §7/PROGRESS 明示（DOC5/DOC6；CHANGELOG 已落）。
-- [ ] **X10** 文档与代码同提交；无数据迁移、无持久化格式变化；回退点完整（IMPL §4）。**现状**：feat 提交即代码+四文档+CHANGELOG+DESIGN_p054+PROGRESS 同提交；本项随 CI 后 docs 提交（批次关闭）勾选。
+- [x] **X10** 文档与代码同提交；无数据迁移、无持久化格式变化；回退点完整（IMPL §4）。
 
 ---
 
@@ -215,16 +215,16 @@
 
 ---
 
-## 13. 验收统计（feat 提交时点；78/78 于 CI 后 docs 提交定稿）
+## 13. 验收统计（Step 10 定稿）
 
 | 分组 | 项数 | 通过 | 说明 |
 |---|---|---|---|
 | DoR | 9 | **9** | R9（Step 8 两轮闭环）已勾 |
-| DoD | 11 | **10** | D1-D9/D11 已勾；D10 随 docs 提交（§1.4.1 翻 done） |
+| DoD | 11 | **11** | D1-D11 全通过（D10 文档同步随 docs 提交闭环） |
 | C 改动 | 7 | **7** | C1-C7 全落码/落盘 |
 | T 测试 | 15 | **15** | T-A07-01..05 / T-A20-01..05 / T-C1..C5 |
 | G 门禁 | 12 | **12** | G1-G12 实测（RULE-5 重放复证一致） |
 | F5 红绿 | 7 | **7** | S0-S6 |
-| DOC 文档 | 7 | **5** | DOC1/2/3/6/7 已勾；DOC4/DOC5 随 docs 提交 |
-| X 红线 | 10 | **9** | X1-X9 已勾；X10 随 docs 提交（批次关闭） |
-| **合计** | **78** | **74** | 余 4 项（D10/X10/DOC4/DOC5）于 CI 后 docs 提交闭环至 **78/78**；逐项核对表为准，禁止从测试总数推算（RULE-2） |
+| DOC 文档 | 7 | **7** | DOC1-DOC7 全部同步（DOC4/DOC5 随批次关闭提交闭环） |
+| X 红线 | 10 | **10** | X1-X10 全通过（X10 随 docs 提交闭环） |
+| **合计** | **78** | **78/78** | 逐项核对表为准，禁止从测试总数推算（RULE-2） |
