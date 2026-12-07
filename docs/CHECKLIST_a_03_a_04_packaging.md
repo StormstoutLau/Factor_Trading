@@ -2,7 +2,7 @@
 
 > **批次**：A-03（P1）+ A-04（P2）
 > **日期**：2026-12-07
-> **状态**：**Step 10 完成**——ADD 四阶段审计 + 提交前异构复审 PASS-WITH-COMMENTS（0 P1 / 0 P2 / 2 P3 已处置）；余 D7/X8 随提交与 CI run 闭环（统计 60/2 → 62/62）。**代码+文档待同提交。**
+> **状态**：**批次关闭**——Step 10 完成 + D7/X8 闭环（commit `2739b92` 推送，CI run `47818024883` 五 job 全绿，含新增 `install-check` 49s）；验收统计 62/62 全通过。
 > **上游**：[RESEARCH](RESEARCH_a_03_a_04_packaging.md) / [DESIGN](DESIGN_a_03_a_04_packaging.md) / [IMPL](IMPL_a_03_a_04_packaging.md)
 > **基线**：`5949581`；collect **1820**；全量 **1819 passed + 1 skipped**；mypy **168 files 0**；black **356**；lint-imports **3 kept**；`uv lock --check` exit 0。
 > **目标终态**：collect **1820**（Δ=0）；全量 **1819+1**；wheel 顶层 **12 项**；安装态 import **12 项** + `factor-trading --help` exit 0；lock diff ⊆ **15 项**白名单；其余门禁读数不变。
@@ -30,7 +30,7 @@
 - [x] **D4** editable 形态不回归：cwd 外 `pip install -e .` 后 import + CLI 可用（T-A03-04 / G15）。
 - [x] **D5** `dependencies` 无 `celery/sqlalchemy/pymysql/psycopg2-binary/pytest`；`dev` extra 含 `pytest`（T-A04-02 / G13 依赖核验）。
 - [x] **D6** `uv lock` 重解析后 `uv lock --check` exit 0，diff ⊆ 15 项白名单且共用者保留（T-A04-01 / G11）。
-- [x] **D7** 行为零回归：全量 **1819+1**、collect **1820**、子集 11/38/8/25/80、P-015 28+1 不变（T-A04-03 / G1-G7、G16）。
+- [x] **D7** 行为零回归：全量 **1819+1**、collect **1820**、子集 11/38/8/25/80、P-015 28+1 不变（T-A04-03 / G1-G7、G16）。CI run `47818024883` `test (3.12)` 5m27s / `test (3.11)` 4m22s 双矩阵复证。
 - [x] **D8** ADR-016 决策②修订、README 安装节、CHANGELOG 两条、根/core docstring 同步（DOC5-DOC7）。
 - [x] **D9** 回退点（IMPL §4）完整可逆；接口-回退绑定齐全；无数据迁移、无运行期残留。
 - [x] **D10** 无未登记派生需求（DR-1 README 解释器段版本行已登记于 IMPL §9，由 C5 涵盖）；U/O 处置与 DESIGN §10 一致；X7（无新依赖/无新增用例）与 X9（无未取证 ✅）由 D8 + §5/§6 落实涵盖。
@@ -123,7 +123,7 @@
 - [x] **X5** 运行期零行为变化：全量与全部子集读数不变、golden 零 diff（G1-G7、G16）。
 - [x] **X6** 源码 cwd / editable / wheel 三形态导入路径一致（G13、G15、T-C4）。
 - [x] **X7** 无新增第三方依赖；不新增 pytest 用例与 `scripts/` 文件（collect Δ=0）。
-- [ ] **X8** 文档与配置同提交；ADR-016 + CHANGELOG 明示安装集合收缩与 CLI 入口修复。
+- [x] **X8** 文档与配置同提交；ADR-016 + CHANGELOG 明示安装集合收缩与 CLI 入口修复。读数：commit `2739b92` 13 文件同提交（CHANGELOG Changed 两条明示 wheel 结构变更 + 必装收缩）；CI run `47818024883` 五 job 全绿（install-check 49s / test 3.12 5m27s / test 3.11 4m22s / lock-check 7s / arch-check 49s）。
 - [x] **X9** 无未取证 ✅；红→绿两读数真实入档（§6）。
 
 ---
@@ -202,17 +202,19 @@
 | 类别 | 总数 | 通过 | 失败 | 待办 |
 |---|---|---|---|---|
 | 文档一致性 | 15 | 15 | 0 | 0 |
-| 功能 | 10 | 9 | 0 | 1 |
+| 功能 | 10 | 10 | 0 | 0 |
 | 接口 | 8 | 8 | 0 | 0 |
-| 不变式 | 9 | 8 | 0 | 1 |
+| 不变式 | 9 | 9 | 0 | 0 |
 | 错误处理 | 6 | 6 | 0 | 0 |
 | 性能 | 0 | 0 | 0 | 0 |
 | 兼容性 | 4 | 4 | 0 | 0 |
 | ADD 审计 | 10 | 10 | 0 | 0 |
-| **总计** | **62** | **60** | **0** | **2** |
+| **总计** | **62** | **62** | **0** | **0** |
 
 > **Step 7 预填注**：文档一致性已成立 10 项 = R1-R7（四文档+三份复审记录齐备、U/O 有处置、基线已记录、工作树干净）+ DOC1-DOC3（RESEARCH/DESIGN/IMPL 落盘）；待办 5 项 = R8（Step 8 复审）+ DOC4-DOC7（CHECKLIST 定稿/PROGRESS/CHANGELOG/README/ADR/docstring）。其余类别在 Step 9-10 逐项回填。
 >
 > **Step 8 更新（2026-12-07）**：R8 已成立（两轮复审 PASS，见 §10）→ 文档一致性通过 **11** / 待办 **4**（DOC4-DOC7 随 Step 9-10 同提交闭合）。
 >
-> **Step 10 定稿注（2026-12-07）**：ADD 四阶段审计 + 提交前异构复审（RULE-5）PASS-WITH-COMMENTS（0 P1 / 0 P2 / 2 P3 已处置，§12）；DOC1-DOC7 全部落盘，文档一致性 **15/15**；ADD 审计 10 行依据 = §11 矩阵读数（Step 9 实测）+ §12 四阶段审计确认。余 2 待办 = **D7**（四文档+PROGRESS/CHANGELOG 同提交）与 **X8**（同提交 + CHANGELOG 明示行为变更）——二者随提交指令执行与 CI run 四 job 全绿闭环；届时统计收敛 62/62。
+> **Step 10 定稿注（2026-12-07）**：ADD 四阶段审计 + 提交前异构复审（RULE-5）PASS-WITH-COMMENTS（0 P1 / 0 P2 / 2 P3 已处置，§12）；DOC1-DOC7 全部落盘，文档一致性 **15/15**；ADD 审计 10 行依据 = §11 矩阵读数（Step 9 实测）+ §12 四阶段审计确认。
+>
+> **批次关闭注（2026-12-07）**：commit `2739b92`（13 文件，+1233/−346）推送 `origin/master`（`5949581..2739b92`）；CI run `47818024883` **五 job 全绿**（install-check 49s / test 3.12 5m27s / test 3.11 4m22s / lock-check 7s / arch-check 49s）；D7/X8 闭环，统计收敛 **62/62**。

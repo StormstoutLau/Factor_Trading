@@ -14,9 +14,9 @@
 
 | 项 | 值 | 证据 |
 |----|----|------|
-| HEAD | `f2e6a9b`（A-05） | `git rev-parse HEAD`（E1，2026-12-07 更新） |
-| 分支同步 | `master` 与 `origin/master` 同一提交 `f2e6a9b`；CI run `47676111461` 四 job success | `git rev-parse HEAD origin/master`（E1） |
-| 工作区 | 干净（A-05 已提交 `f2e6a9b` 并推送；CI run `47676111461` 四 job 全绿） | `git status --short`（E1，2026-12-07） |
+| HEAD | `2739b92`（A-03+A-04） | `git rev-parse HEAD`（E1，2026-12-07 更新） |
+| 分支同步 | `master` 与 `origin/master` 同一提交 `2739b92`；CI run `47818024883` 五 job success（含新增 `install-check`） | `git rev-parse HEAD origin/master`（E1） |
+| 工作区 | 干净（A-03+A-04 已提交 `2739b92` 并推送；CI run `47818024883` 五 job 全绿） | `git status --short`（E1，2026-12-07） |
 
 ### 1.2 测试状态
 
@@ -35,7 +35,7 @@
 | 全量（`MPLBACKEND=Agg`） | `1819 passed, 1 skipped`（A-05 Step 9 终态复跑）；1 skip 为 numba 未安装时的模块级 `importorskip`（CI 侧同形） | E1，2026-12-07 |
 | golden | `-k golden` 25 passed（`tests/golden/` 零 diff） | E1 |
 | `NUMBA_DISABLE_JIT=1` | reference-diff + a01a + a01b + a01b3 + a01c = 80 passed | E1 |
-| 远端 CI | run `47651776661`：`test (3.12)` 6m15s / `test (3.11)` 5m53s / `lock-check` 7s / `arch-check` 49s，四 job 全绿（A-02 收口；A-05 提交后复测） | E1，2026-12-06 |
+| 远端 CI | run `47818024883`（A-03+A-04）：`test (3.12)` 5m27s / `test (3.11)` 4m22s / **`install-check` 49s（新增）** / `lock-check` 7s / `arch-check` 49s，五 job 全绿（总 5m31s） | E1，2026-12-07 |
 
 > **历史快照（P-014，2026-11-10）**：635 passed / black 172 / mypy 0（36 files）/ 71 测试文件 / golden 7 条 / CI run `42791704254` 三版本各 628 passed + 1 skipped。默认 matplotlib 后端（未设 `MPLBACKEND`）的 Tk 初始化问题见 U-001 历史记录与 [RESEARCH_env_normalization.md](RESEARCH_env_normalization.md) §1.1。
 
@@ -4101,5 +4101,6 @@ L2 两项 + L4 全部落地 → P-011 golden 全局基线 → P-011 统计规范
 - **TDD 证据（红→绿）**：S1 红——wheel 断言失败（顶层 `['Factor_Trading_v3_0']`，`HAS_CLI/HAS_LIVE=False`）+ `import cli` / `--help` 均 **exit 1** `ModuleNotFoundError: No module named 'cli'`；S2 绿——12 顶层 / 145 文件（首跑 13 项为 stale `build/lib` 残留，清理后复现，登记 **DR-2 构建卫生**）、`install-import-ok`、console exit 0；S3 绿——lock diff **317 删除 / 0 新增** 恰为白名单、重装后安装态仍绿；S4/S5 文档与全门禁绿。
 - **门禁实测**：collect **1820**（Δ=0）/ 全量 **1819 passed + 1 skipped**（355.42s）/ `-k a05` **11** / `-k p060b` **38** / HM **8** / `-k golden` **25**（零 diff）/ mypy **168 files 0** / black **356** / lint-imports **3 kept** / `uv lock --check` exit 0 / `NUMBA_DISABLE_JIT` **80 passed** / P-015 **28 断言 + 1 豁免** exit 0 / editable 探针（仓库外 venv `-e .` → cwd 外 import + `--help`）全成功 / 全仓 `Factor_Trading_v3_0` 引用 **0**。
 - **ADD 四阶段审计 + 提交前异构复审（RULE-5，独立 agent 只读重放）**：**PASS-WITH-COMMENTS（0 P1 / 0 P2 / 2 P3）**——Phase 0-4 全 PASS（D1-D11 逐条落实、无静默偏离、防假绿三要素真实成立）；E1 重放全过：子集 **11/38/8/25**（golden 零 diff）/ mypy **168·0** / black **356** / lint **3 kept** / lock **124** 且删除集恰 15 项 / pyproject diff 恰删 5 行 / `Factor_Trading_v3_0` 全仓 **0** / **全量重放 1819+1**（177.27s）；E3 静态对照一致（YAML 可解析、CHANGELOG 读数、CHECKLIST §13 算术、PROGRESS 三处）。2 P3：CHECKLIST 定稿滞后（已处置）+ tests.yml 缺尾换行（已补）。
-- **状态**：Step 1-10 完成；**代码+文档待同提交**（D7/X8 随提交与 CI run 闭环）；O-A03-1..4 / O-A04-1..3 观察项记录不实现；A-17（black/覆盖率门禁）后续批次。
+- **提交**：`2739b92`（13 文件，+1233/−346）推送至 `origin/master`（`5949581..2739b92`）；CI run **47818024883** 五 job 全绿——`install-check` **49s**（首跑即绿：wheel 白名单断言 + 干净 venv 全依赖安装 + cwd 外 import smoke + console） / `test (3.12)` 5m27s / `test (3.11)` 4m22s / `lock-check` 7s / `arch-check` 49s（总 5m31s）；D7/X8 闭环，验收统计 **62/62** 全通过。
+- **状态**：**A-03+A-04 批次关闭**——Spec Workflow 十步 + E2 探针先行 + ADD 四阶段审计 + 提交前异构复审（0 P1/0 P2/2 P3 已处置）+ 提交 + CI 全链闭环。未决承接：O-A03-1..4 / O-A04-1..3 观察项记录不实现；A-16（数据栈收敛，依赖 A-04）/ A-17（black/覆盖率门禁，依赖 A-03）后续批次。
 
