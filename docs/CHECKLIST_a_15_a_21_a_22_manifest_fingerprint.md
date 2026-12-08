@@ -2,7 +2,7 @@
 
 > **批次**：A-15 + A-21 + A-22（P3，合批；终审 §6 整改顺序第 6 位，manifest 小批）
 > **日期**：2026-12-08
-> **状态**：**Step 10 RULE-5 提交前异构复审完成**（2026-12-08；PASS-WITH-COMMENTS 0 P1/**1 P2**/2 P3，全部落回，见 §12；验收 **58/58 定稿**）。落码与三轮复审已闭环（Step 6/8）。feat 提交未执行（待用户指令）。
+> **状态**：**批次关闭**——Step 10 完成（RULE-5 复审 PASS-WITH-COMMENTS 0 P1/**1 P2**/2 P3 全处置，见 §12；feat commit `82bf5ab` 推送 `27302d5..82bf5ab`，CI run `48002285215` 五 job 全绿：test 3.11 4m18s / test 3.12 6m10s / install-check 1m5s / lock-check 8s / arch-check 50s）；验收统计 **58/58** 全通过。
 > **上游**：[RESEARCH](RESEARCH_a_15_a_21_a_22_manifest_fingerprint.md)（Step 2 两轮 PASS-WITH-COMMENTS，P3 全落回）/ [DESIGN](DESIGN_a_15_a_21_a_22_manifest_fingerprint.md)（Step 4 两轮 PASS-WITH-COMMENTS，P3 全落回）/ [IMPL](IMPL_a_15_a_21_a_22_manifest_fingerprint.md)（Step 6 两轮复审闭环：第 1 轮 0 P1/0 P2/2 P3；第 2 轮 0 P1/**2 P2**/3 P3，含 1 项越界已还原）
 > **基线**：`27302d5`；collect **1840**；全量 **1839 passed + 1 skipped**；mypy **169 files 0**；black **359**；lint-imports **3 kept**；`uv lock --check` exit 0。
 > **目标终态**：collect **1849**（+9）；全量 **1848 passed + 1 skipped**；mypy **169·0**；black **360**；lint/lock 不变；目标测试文件 **9/9**。
