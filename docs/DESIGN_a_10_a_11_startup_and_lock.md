@@ -5,7 +5,7 @@
 > **上游**：[RESEARCH](RESEARCH_a_10_a_11_startup_and_lock.md)（Step 2 两轮复审闭环：第 1 轮 **FAIL 1 P1**/3 P2/6 P3 → 全落回 → 第 2 轮 **PASS** 0/0/0，见 §10）
 > **下游**：[IMPL](IMPL_a_10_a_11_startup_and_lock.md)（Step 5 已创建）→ [CHECKLIST](CHECKLIST_a_10_a_11_startup_and_lock.md)（Step 7 已创建）
 > **基线**：`b0cdfbd`；collect **1863** / mypy **169·0** / black **361** / lint **3 kept** / `uv lock --check` exit 0 / 全量 1862+1（CI run `48031860247`）
-> **状态**：Step 3-8 完成（D1-D6 定稿 + 第 1 轮复审 **PASS-WITH-COMMENTS** 0 P1/1 P2/2 P3 全处置、红态预测 11/11 实证成立；**Step 5 落码细化**：新增 **I-8** `importlib` 平台垫片——直接 `import msvcrt/fcntl` 会使 mypy 双平台各报 `attr-defined`，垫片后 win32 与 `--platform linux` 均 `Success`，见 §3.2/§11；**Step 7 CHECKLIST 70 条**；**Step 8 一致性复审两轮 PASS（1 P2+2 P3 全处置）**，见 §11/§1 实测行数）；批次落码 = **Step 9 内容提前执行**、**Step 6 已补做**（IMPL §10.2 PASS，步次误标订正见 [PROGRESS §3.154](PROGRESS.md)）；未提交。
+> **状态**：Step 3-8 完成（D1-D6 定稿 + 第 1 轮复审 **PASS-WITH-COMMENTS** 0 P1/1 P2/2 P3 全处置、红态预测 11/11 实证成立；**Step 5 落码细化**：新增 **I-8** `importlib` 平台垫片——直接 `import msvcrt/fcntl` 会使 mypy 双平台各报 `attr-defined`，垫片后 win32 与 `--platform linux` 均 `Success`，见 §3.2/§11；**Step 7 CHECKLIST 70 条**；**Step 8 一致性复审两轮 PASS（1 P2+2 P3 全处置）**，见 §11/§1 实测行数）；批次落码 = **Step 9 内容提前执行**、**Step 6 已补做**（IMPL §10.2 PASS，步次误标订正见 [PROGRESS §3.154](PROGRESS.md)）；**批次关闭**：feat `3a4398d` + CI run `48063776487` 五 job 全绿。
 
 ---
 

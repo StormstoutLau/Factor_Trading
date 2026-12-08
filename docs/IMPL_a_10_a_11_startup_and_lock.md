@@ -5,7 +5,7 @@
 > **上游**：[RESEARCH](RESEARCH_a_10_a_11_startup_and_lock.md)（Step 2 两轮闭环）/ [DESIGN](DESIGN_a_10_a_11_startup_and_lock.md)（Step 4 复审 PASS-WITH-COMMENTS 0 P1/1 P2/2 P3 全处置，红态预测 11/11 实证）
 > **下游**：[CHECKLIST](CHECKLIST_a_10_a_11_startup_and_lock.md)（Step 7 已创建）
 > **基线**：`b0cdfbd`；collect **1863** / mypy **169·0** / black **361** / lint **3 kept** / `uv lock --check` exit 0 / 全量 1862+1（CI run `48031860247`）
-> **状态**：Step 5 实施方案完稿（含 §11 外部复用声明）→ **Step 6 实施文档复审**（§10.2，独立 agent 只读）+ 落码 TDD 红→绿（**属 Step 9 内容提前执行**，执行时误标 Step 6，偏差登记见 [PROGRESS §3.154](PROGRESS.md)；代码复审见 §10.1）；未提交。
+> **状态**：**批次关闭**——Step 5 实施方案（含 §11 外部复用声明）→ Step 6 实施文档复审（§10.2 PASS）→ 落码 TDD 红→绿（Step 9 内容提前执行，误标订正见 [PROGRESS §3.154](PROGRESS.md)；代码复审 §10.1）→ feat `3a4398d` + CI run `48063776487` 五 job 全绿。
 
 ---
 

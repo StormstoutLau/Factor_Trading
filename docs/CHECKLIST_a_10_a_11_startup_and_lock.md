@@ -2,7 +2,7 @@
 
 > **批次**：A-10 + A-11（P2×2 合批；终审 §6 整改顺序完成后 P2 残差第二组，「服务部署卫生」）
 > **日期**：2026-12-08
-> **状态**：**Step 1-5、7、8 完成 + Step 6 补做（2026-12-08，IMPL §10.2 PASS）+ Step 9 落码 TDD（内容提前执行，步次误标订正见 [PROGRESS §3.154](PROGRESS.md)）**：Step 8 一致性复审两轮闭环（第 1 轮 **PASS-WITH-COMMENTS** 0 P1/1 P2/2 P3 全处置 → 第 2 轮机械判据 **PASS**）+ 门禁 G1-G8 全绿；DOC1-DOC4 已回写（属 Step 10 验收项，Step 9 时点提前执行）；DOC5 / D10 / C4 / §12 RULE-5 / X6 待 Step 10；验收 **65/70**。
+> **状态**：**批次关闭（Step 1-10 完成）**：feat `3a4398d`（15 files +1414/−19）+ CI run `48063776487` 五 job 全绿 + docs 关闭提交；验收定稿 **70/70**；复审链全闭环（RESEARCH 两轮 1 P1 / DESIGN 一轮 1 P2 / Step 6 补做 1 P3 / 落码 3 P3 / Step 8 两轮 1 P2 / RULE-5 2 P2，P1/P2 全程清零）；**步次误标已订正**（Step 6 补做 + Step 9 落码提前执行登记，见 §13 订正注与 [PROGRESS §3.154](PROGRESS.md)）。
 > **上游**：[RESEARCH](RESEARCH_a_10_a_11_startup_and_lock.md)（Step 2 两轮闭环：第 1 轮 FAIL 1 P1/3 P2/6 P3 → 全落回 → 第 2 轮 PASS 0/0/0）/ [DESIGN](DESIGN_a_10_a_11_startup_and_lock.md)（Step 4 一轮闭环：PASS-WITH-COMMENTS 0 P1/1 P2/2 P3 全处置、红态预测 11/11 实证）/ [IMPL](IMPL_a_10_a_11_startup_and_lock.md)（Step 5 实施方案 + **Step 6 实施文档复审**〔补做，§10.2 PASS 0 P1/0 P2/1 P3〕；落码后代码复审见 §10.1〔Step 9 证据，0 P1/0 P2/3 P3〕）
 > **基线**：`b0cdfbd`；collect **1863**；全量 **1862 passed + 1 skipped**；mypy **169 files 0**；black **361**；lint-imports **3 kept**；`uv lock --check` exit 0（CI run `48031860247`）
 > **目标终态**：collect **1874**（+11）；全量 **1873 passed + 1 skipped**；mypy **169·0**；black **362**；lint/lock 不变；目标测试文件 **11/11**。
@@ -34,7 +34,7 @@
 - [x] **D7** A-11③：`close()` 释放 OS 锁、**保留** `.lock` 文件（D4），close 后可重开且数据读回一致。DoD：T-A11-03/06 + T-R1 通过。
 - [x] **D8** A-11④：旧版 0 字节残留锁天然接管（D6 升级兼容）；读者 `read_only=True` 不拿锁、不受影响。DoD：T-A11-04/05 通过。
 - [x] **D9** 门禁不回归：collect **1874**、全量 **1873+1**、mypy **169·0**（win32 + `--platform linux`）、black **362**、lint **3 kept**、`uv lock --check` exit 0（G1-G8 见 §5）。
-- [ ] **D10** 文档同步（Step 9/10）：CHANGELOG 一条 + `DESIGN_p053` 四处锁口径 + `IMPL_p053` L84 + `IMPL_p054` L404 + PROGRESS 收口，读数与实测一致（DOC1-DOC5 全勾）。
+- [x] **D10** 文档同步（Step 9/10）：CHANGELOG 一条 + `DESIGN_p053` 四处锁口径 + `IMPL_p053` L84 + `IMPL_p054` L404 + PROGRESS 收口，读数与实测一致（DOC1-DOC5 全勾）。**证据**：feat `3a4398d`（DOC1-DOC4）+ docs 关闭提交（DOC5）。
 
 ---
 
@@ -50,7 +50,7 @@
 - [x] **C2e** 模块 docstring（L3）补「（OS 级排他锁，崩溃自动释放）」。**DoR**：IMPL I-7；**DoD**：读回一致。
 - [x] **C3a** 6 处既有 `settings=None` 调用全部补 `allow_insecure_defaults=True`：`test_a07_a20_snapshot_equity.py` L98-L101（1 处）/ `test_a08_a09_a12_silent_degradation.py` L182-L191·L199·L207-L214·L262-L267（4 处）/ `test_p060b_ws_api.py` L58-L66（1 处）。**DoR**：IMPL §3.3 / F-7；**DoD**：`grep settings=None` 全 tests 仅 6 处均带 opt-in。
 - [x] **C3b** 新增 `tests/test_a10_a11_startup_and_lock.py` **11 例**，ID/断言/夹具与 IMPL §3.4 一致（含 `_CRASH_CHILD` 崩溃子进程、`_open_with_retry` 5×0.1s、`_seeded_settings`）。**DoR**：IMPL C3b；**DoD**：11/11 通过。
-- [ ] **C4** 文档同步（CHANGELOG / `DESIGN_p053` L27·L332·L351·L542 / `IMPL_p053` L84 / `IMPL_p054` L404 / PROGRESS）——DOC1-DOC4 已于 Step 9 时点提前执行（见 §7），PROGRESS 台账部分属 Step 10。**DoR**：IMPL §3.5；**DoD**：DOC1-DOC5 全勾。
+- [x] **C4** 文档同步（CHANGELOG / `DESIGN_p053` L27·L332·L351·L542 / `IMPL_p053` L84 / `IMPL_p054` L404 / PROGRESS）——DOC1-DOC4 于 feat `3a4398d`，DOC5 于 docs 关闭提交。**DoR**：IMPL §3.5；**DoD**：DOC1-DOC5 全勾。
 
 ---
 
@@ -106,7 +106,7 @@
 - [x] **DOC2** `docs/DESIGN_p053_trading_gateway.md` L27/L332/L351/L542 四处**原位回写**（零行号漂移，numstat 4/4）：`.lock` 由「`O_CREAT|O_EXCL`；已存在拒绝」改为「OS 级排他锁；崩溃自动释放；文件保留」；L351 `RuntimeError("ledger already open")` 更正为实际 `OSError`。**证据**：Step 9 + `grep O_EXCL|ledger already open` = 0。
 - [x] **DOC3** `docs/IMPL_p053_trading_gateway.md` L84：删「崩溃由 O_EXCL 残留阻断…运维手工删锁」，改为「OS 锁由内核释放，崩溃可自愈；close 保留文件」。**证据**：Step 9（numstat 1/1）+ `grep 运维手工删锁|os.unlink(lock_path)` = 0。
 - [x] **DOC4** `docs/IMPL_p054_service_layer.md` L404：`create_app(settings=None)` → `create_app(*, settings=None, allow_insecure_defaults=False)`，注明 settings 缺失默认 fail-fast。**证据**：Step 9（numstat 1/1）+ `grep create_app(settings=None)` = 0。
-- [ ] **DOC5** `docs/PROGRESS.md` §1.4.1 A-10/A-11 两行翻 done（**定点编辑，禁 replace_all**）+ §3.154 批次关闭。**证据**：docs 关闭提交（Step 10）。
+- [x] **DOC5** `docs/PROGRESS.md` §1.4.1 A-10/A-11 两行翻 done（**定点编辑，禁 replace_all**）+ §3.154 批次关闭。**证据**：docs 关闭提交（引 feat `3a4398d` + CI run `48063776487`）。
 
 ---
 
@@ -198,24 +198,25 @@
 
 ---
 
-## 13. 验收统计（Step 7 创建时，待 Step 10 定稿）
+## 13. 验收统计（Step 10 定稿）
 
 | 区块 | 条目 | 已验收 | 待执行 |
 |---|---|---|---|
 | §1 DoR | 9 | 9 | 0 |
-| §2 DoD | 10 | 9 | 1 |
-| §3 改动验收 | 11 | 10 | 1 |
+| §2 DoD | 10 | 10 | 0 |
+| §3 改动验收 | 11 | 11 | 0 |
 | §4 测试验收 | 15 | 15 | 0 |
 | §5 门禁 | 8 | 8 | 0 |
 | §6 红→绿 | 4 | 4 | 0 |
-| §7 文档同步 | 5 | 4 | 1 |
+| §7 文档同步 | 5 | 5 | 0 |
 | §8 红线 | 6 | 6 | 0 |
 | §10 Step 8 | 1 | 1 | 0 |
 | §12 RULE-5 | 1 | 1 | 0 |
-| **合计** | **70** | **67** | **3** |
+| **合计** | **70** | **70** | **0** |
 
 > **Step 7 创建（2026-12-08）**：落码与门禁（执行时误标 Step 6，规范归属 Step 9，见下方订正注）已验证，59/70 勾选；剩余 11 项属 Step 8/9/10 动作（一致性复审 / 文档同步 / RULE-5），届时逐项回填并定稿。
 > **Step 8 闭环（2026-12-08）**：一致性复审两轮 PASS（第 1 轮 1 P2 + 2 P3 全处置 → 第 2 轮机械判据 6/6 清零），§10 勾选，**60/70**。
 > **Step 9 闭环（2026-12-08）**：DOC1-DOC4 回写完成（CHANGELOG 1 条 + DESIGN_p053 四处原位 4/4 + IMPL_p053 L84 + IMPL_p054 L404），X5 勾选，**65/70**；剩余 5 项属 Step 10（DOC5 / D10 / C4 / §12 RULE-5 / X6）。
-> **Step 10 RULE-5 闭环（2026-12-08，feat 提交前）**：复审 PASS-WITH-COMMENTS（2 P2 + 4 P3 全处置），§11.1 ADD 四阶段 + §11.2 取证矩阵 + §12 回填，X6 勾选，**67/70**；剩余 3 项（DOC5 / D10 / C4）属 docs 关闭提交动作，届时定稿 **70/70**。
+> **Step 10 RULE-5 闭环（2026-12-08，feat 提交前）**：复审 PASS-WITH-COMMENTS（2 P2 + 4 P3 全处置），§11.1 ADD 四阶段 + §11.2 取证矩阵 + §12 回填，X6 勾选，**67/70**。
+> **批次关闭（Step 10 完成，2026-12-08）**：feat `3a4398d`（15 files +1414/−19）+ CI run `48063776487` 五 job 全绿（test 3.11 4m11s / test 3.12 6m8s / install-check 56s / lock-check 8s / arch-check 51s）；docs 关闭提交完成 DOC5/D10/C4，验收定稿 **70/70**。
 > **步次误标订正（2026-12-08，用户指正）**：本批 **Step 6（实施文档 review）曾被误标为「落码 TDD」而缺失**——已补做（IMPL §10.2 **PASS** 0 P1/0 P2/1 P3：版本核验表 12 行全 ✅ + 外部复用 §11 N/A 合法）+ 全链编号**追加式**订正（IMPL §10.1 改标 Step 9 证据 / §10.2 新增 / §11 新增；本文件 R4/R9/§6/§7 与表头；PROGRESS §3.154 订正记录）。落码 TDD 与 DOC1-DOC4 属 Step 9 / Step 10 内容**提前执行**，证据真实有效、偏差如实登记、历史记录不掩盖。规范本体 = SPEC_PROCESS.md（F:\Spec_Workflow，仓外权威源；历史文档惯例不构成先例权威）；防再犯纪律：每步开工先引规范 §工具与提示词契约表核对「输入 / 产物 / 证据出口」三要素。
