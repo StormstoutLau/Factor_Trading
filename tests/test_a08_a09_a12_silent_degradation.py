@@ -180,7 +180,12 @@ def test_a09_01_local_pause_effective():
     market_hub = ConnectionHub()
     market_hub.register()  # 复审 P2-5：先注册连接，避免 delivered 恒 0 的空断言
     app = create_app(
-        settings=None, store=None, publisher=None, orders_hub=ConnectionHub(), market_hub=market_hub
+        settings=None,
+        allow_insecure_defaults=True,
+        store=None,
+        publisher=None,
+        orders_hub=ConnectionHub(),
+        market_hub=market_hub,
     )
     with TestClient(app) as client:
         assert market_hub.broadcast_market({"symbol": "X", "last": 1.0}) == 1  # 暂停前对照
@@ -191,7 +196,7 @@ def test_a09_01_local_pause_effective():
 
 
 def test_a09_02_no_hub_effective_none():
-    app = create_app(settings=None, store=None, publisher=None)
+    app = create_app(settings=None, allow_insecure_defaults=True, store=None, publisher=None)
     with TestClient(app) as client:
         assert _pause(client) == {"paused": True, "effective": "none"}
 
@@ -201,6 +206,7 @@ def test_a09_03_published_pause_with_local_sync():
     market_hub = ConnectionHub()
     app = create_app(
         settings=None,
+        allow_insecure_defaults=True,
         store=None,
         publisher=publisher,
         orders_hub=ConnectionHub(),
@@ -253,7 +259,12 @@ def test_a12_04_ready_endpoint_503_with_errors():
         "threads_required": False,
         "heartbeat_parse_errors": 2,
     }
-    app = create_app(settings=None, store=_ReadyStore(), heartbeat_reader=lambda: payload)
+    app = create_app(
+        settings=None,
+        allow_insecure_defaults=True,
+        store=_ReadyStore(),
+        heartbeat_reader=lambda: payload,
+    )
     with TestClient(app) as client:
         response = client.get("/health/ready")
     assert response.status_code == 503

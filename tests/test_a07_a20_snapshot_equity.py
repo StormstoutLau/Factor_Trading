@@ -96,7 +96,9 @@ def _latest(symbol="AAA", last=12.0, ts=2.5):
 
 
 def _rest_app(store, market_hub):
-    return create_app(settings=None, store=store, market_hub=market_hub)
+    return create_app(
+        settings=None, allow_insecure_defaults=True, store=store, market_hub=market_hub
+    )
 
 
 def _ws_app(tmp_path, store, market_hub):

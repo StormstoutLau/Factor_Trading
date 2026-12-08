@@ -136,6 +136,7 @@ def json_log(event: str, **fields) -> str:
 def create_app(
     *,
     settings: ServiceSettings | None = None,
+    allow_insecure_defaults: bool = False,
     store=None,
     ticket_store=None,
     metrics: Metrics | None = None,
@@ -145,6 +146,11 @@ def create_app(
     bus=None,
     heartbeat_reader=None,
 ) -> FastAPI:
+    if settings is None and not allow_insecure_defaults:
+        raise RuntimeError(
+            "ServiceSettings is required: set P054_API_KEY (and other P054_* env vars), "
+            "or pass allow_insecure_defaults=True for tests/local only"
+        )
     if bus is not None:
 
         @asynccontextmanager

@@ -1,11 +1,12 @@
 """SQLite 仓储 v2：组合写 / outbox seq / inbox / meta / 只读 preflight（P-054 B1）。
 
-写者：WAL + ``synchronous=FULL`` + ``BEGIN IMMEDIATE`` + ``.lock`` 单写者。
+写者：WAL + ``synchronous=FULL`` + ``BEGIN IMMEDIATE`` + ``.lock`` 单写者（OS 级排他锁，崩溃自动释放）。
 读者：``mode=ro`` + ``query_only=ON`` + 跳过 ``.lock`` + 进程内 ``RLock``（D20）。
 """
 
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import sqlite3
@@ -176,7 +177,7 @@ class SqliteLedgerStore:
             return
 
         self._path.parent.mkdir(parents=True, exist_ok=True)
-        self._lock_fd = os.open(self._lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        self._lock_fd = self._acquire_lock()
         self._conn = sqlite3.connect(
             str(self._path), isolation_level=None, check_same_thread=False, timeout=5.0
         )
@@ -185,6 +186,26 @@ class SqliteLedgerStore:
             self._conn.execute("PRAGMA synchronous=FULL")
             self._conn.execute("PRAGMA foreign_keys=ON")
             self._migrate()
+
+    def _acquire_lock(self) -> int:
+        """获取写者排他锁（OS 级；进程终止由内核释放，A-11 D3/D4）。
+
+        ``.lock`` 文件保留在磁盘（close 不 unlink，避免删除/重建竞态）；
+        锁冲突抛 ``OSError``（与既有第二实例语义一致，D5）。
+        """
+        fd = os.open(self._lock_path, os.O_CREAT | os.O_RDWR, 0o644)
+        try:
+            if os.name == "nt":
+                msvcrt = importlib.import_module("msvcrt")
+                os.lseek(fd, 0, os.SEEK_SET)  # msvcrt 从当前文件位置起锁
+                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)  # 可超 EOF（R3）
+            else:
+                fcntl = importlib.import_module("fcntl")
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)  # NFS 需写模式，O_RDWR 满足
+        except OSError:
+            os.close(fd)
+            raise
+        return fd
 
     # ---------- 只读 ----------
 
@@ -487,8 +508,5 @@ class SqliteLedgerStore:
         self._closed = True
         self._conn.close()
         if self._lock_fd is not None:
-            os.close(self._lock_fd)
-            try:
-                os.unlink(self._lock_path)  # 先关连接再删锁（P-053 C-12）
-            except FileNotFoundError:
-                pass
+            os.close(self._lock_fd)  # 关闭 fd 即释放 OS 锁（R2/R7）；.lock 文件保留（D4）
+            self._lock_fd = None

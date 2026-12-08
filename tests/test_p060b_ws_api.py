@@ -57,6 +57,7 @@ def _app(tmp_path, *, bus=None, orders_hub=None, market_hub=None):
     store = _store(tmp_path)
     return create_app(
         settings=None,
+        allow_insecure_defaults=True,
         store=store,
         ticket_store=InMemoryTicketStore(),
         orders_hub=orders_hub,

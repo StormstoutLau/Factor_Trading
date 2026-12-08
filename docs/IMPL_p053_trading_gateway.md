@@ -81,7 +81,7 @@ cash + reserved == initial_cash − Σ entry.amount − Σ entry.fee   （误差
 `FillReport` 与 `FillRecord` 字段同名同序，直接 `FillRecord(**asdict(report))` 转换后 `ledger.apply_fill()`；`False`（重复）不再写 `audit.fill`。
 
 ### C-12 `.lock` 生命周期
-`SqliteLedgerStore.__init__` 抢锁成功即保留 fd；`close()` 关连接后 `os.close(fd)` + `os.unlink(lock_path)`（**先关连接再删锁**，防第二实例在连接仍活时抢到锁）。`__del__` 不兜底（显式 `close()`；进程崩溃由 `O_CREAT|O_EXCL` 残留文件阻断，属预期 fail-closed，运维手工删锁）。
+`SqliteLedgerStore.__init__` 抢 OS 排他锁成功即保留 fd；`close()` 关连接后 `os.close(fd)` 释放锁并**保留** `.lock` 文件（**先关连接再释放锁**，防第二实例在连接仍活时抢到锁；文件保留避免 unlink/重建 inode 竞态）。`__del__` 不兜底（显式 `close()`；进程崩溃由内核自动释放锁，残留 `.lock` 不阻断重启，A-11）。
 
 ---
 

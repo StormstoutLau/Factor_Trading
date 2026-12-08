@@ -401,7 +401,7 @@ def build_ssl_context(config, default_factory):
 
 ### 3.16 `services/api.py`（新建，约 260 行）
 
-- `create_app(settings=None) -> FastAPI`：lifespan 打开只读 store、启动订阅任务（ws_hub）、关闭清理。
+- `create_app(*, settings=None, allow_insecure_defaults=False) -> FastAPI`：lifespan 打开只读 store、启动订阅任务（ws_hub）、关闭清理；`settings=None` 且未显式 `allow_insecure_defaults=True`（仅测试/本地）时函数体首条 guard 抛 `RuntimeError`（A-10 fail-fast）。
 - 依赖：`reader_dep`/`admin_dep`；异常处理器：`StoreReadOnlyError` → 503 `db_uninitialized`；`HTTPException` 统一 DTO。
 - 端点 11 个（DESIGN §3.7）；`/api/orders` 内存过滤（D-12）；`/api/admin/broadcast-pause` 发布 `p054:admin` 消息 `{"paused":bool}`（F-I9：跨 worker 生效），同时更新本进程 flag。
 - CORS：`CORSMiddleware` 仅在 `cors_origins` 非空时添加。

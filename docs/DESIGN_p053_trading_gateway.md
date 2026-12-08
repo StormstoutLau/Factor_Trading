@@ -24,7 +24,7 @@
 |----|------|------|
 | U-P053-3 | 状态机值域 = **FIX 9 值**（A/0/1/2/4/8/C/6/?）：`PENDING_NEW`/`NEW`/`PARTIALLY_FILLED`/`FILLED`/`CANCELED`/`REJECTED`/`EXPIRED`/`PENDING_CANCEL`/`UNKNOWN`；**终态不可逆**、`filled_quantity` 单调不减 | D4 / §3.2 |
 | U-P053-5 | parity/对账阈值**配置化**；默认取 Q10 数值；**立项期按账户规模校准并写入验收**（总纲 L244 + Q10 L374）→ `ParityConfig` 全字段默认 + 验收用例引用 | D7 / §5 |
-| U-P053-6 | 单写者 = **进程内单例 + SQLite 单连接 + 账本目录 `.lock` 文件**（`O_CREAT|O_EXCL`；已存在则拒绝启动） | D6 / §3.4 |
+| U-P053-6 | 单写者 = **进程内单例 + SQLite 单连接 + 账本目录 `.lock` 文件**（OS 级非阻塞排他锁：`fcntl.flock`/`msvcrt.locking`，进程终止由内核释放；A-11 起文件保留、存在 ≠ 被占用） | D6 / §3.4 |
 | U-P053-7 | Terminal 半自动留痕 = **CSV 订单清单**（稳定列序）+ **每单 `audit.order` 双写**；回填 CSV 用 `import_fills()` 入账并记 `audit.fill` | D13 / §3.9 |
 | U-P053-8 | **零新依赖**：仅 stdlib（`sqlite3`/`hashlib`/`csv`/`zoneinfo`/`enum`/`dataclasses`）；不引入 pandas/numpy 到 `live/` | D14 / I7 |
 | U-P053-9 | `TerminalChannelAdapter` **本批实现最小可用**（清单生成 + 回填导入 + 能力声明），不做 GUI/轮询 | §3.9 |
@@ -329,7 +329,7 @@ class LedgerStore(Protocol):
     def close(self) -> None: ...
 
 class SqliteLedgerStore:
-    def __init__(self, path: str | Path) -> None   # 目录不存在则建；启动即抢 .lock
+    def __init__(self, path: str | Path) -> None   # 目录不存在则建；启动即抢 OS 排他锁
 ```
 
 **建表（`_SCHEMA`，`executescript` 幂等）**
@@ -348,7 +348,7 @@ CREATE TABLE IF NOT EXISTS outbox (
   created_ts REAL NOT NULL, sent INTEGER NOT NULL DEFAULT 0);
 ```
 
-**连接参数（D6）**：`journal_mode=WAL`、`synchronous=FULL`、`foreign_keys=ON`、`isolation_level=None`（显式 `BEGIN IMMEDIATE`）、`check_same_thread=True`（单写者）、`timeout=5.0`。**`.lock`**：`os.open(lock_path, O_CREAT|O_EXCL)` 成功后保留 fd；已存在 → `RuntimeError("ledger already open")`。
+**连接参数（D6）**：`journal_mode=WAL`、`synchronous=FULL`、`foreign_keys=ON`、`isolation_level=None`（显式 `BEGIN IMMEDIATE`）、`check_same_thread=True`（单写者）、`timeout=5.0`。**`.lock`**：`os.open(lock_path, O_CREAT|O_RDWR)` 后加 OS 级非阻塞排他锁（`flock(LOCK_EX|LOCK_NB)` / `msvcrt.locking(LK_NBLCK,1)`）成功保留 fd；锁被占用 → `OSError`（A-11：崩溃由内核释放、文件保留、存在 ≠ 被占用）。
 **JSON 列**：`order_record.payload` 为 `dataclasses.asdict(record)` 的 `json.dumps(..., sort_keys=True)`；state 单列冗余便于查询与不变量检查。
 **账本与 outbox 同库同事务**：`apply_fill` 写 entry + 写 outbox 在一个 `transaction()` 内（N-4）。
 **outbox 消费端（F-D7/D16）**：本批**只写不读**——`pending_outbox()`/`mark_sent()` 供 P-054 服务层（送达/编排）消费，Step 5 不实现投递循环；PRE_OPEN 预埋不进本批（见 §3.6）。
@@ -539,7 +539,7 @@ class TradingGateway:
 | D3 | `client_order_id` 确定性 sha1（16 hex）+ 允许显式覆盖；**只在首提生成一次** | 重试复用即幂等；可离线复算 | UUID 每次重试重生成（Alpaca/FIX 反例） |
 | D4 | FIX 9 值状态机 + 终态不可逆 + `filled_quantity` 单调 | 与柜台/STEP 语义同源；防回退 | 自由字符串（现状 G3） |
 | D5 | 双分录 + 加权成本 + `entry_id` 幂等 | 现金守恒可测；重放可复算 | 只记成交不记现金 |
-| D6 | SQLite WAL + `synchronous=FULL` + 单连接 + `.lock` + outbox 同库 | 崩溃安全、零新依赖、可检索 | JSONL 追加（无唯一约束/事务） |
+| D6 | SQLite WAL + `synchronous=FULL` + 单连接 + `.lock`（OS 排他锁，崩溃自动释放、文件保留）+ outbox 同库 | 崩溃安全、零新依赖、可检索 | JSONL 追加（无唯一约束/事务） |
 | D7 | 对账三级 + `explained` 判 MISSED + parity 配置化 | 噪声可分离；Q10 可校准 | 一刀切阈值 |
 | D8 | 恢复顺序 trades→orders→positions；`UNKNOWN` 只由查询/人工收敛 | 对齐 IBKR / vnpy / STEP；禁盲目重发 | 宽限期自动重发（U-P053-4 否） |
 | D9 | 适配器 ABC 7 方法 + 3 类异常分类 | 四通道同一语义；错误可判 | 每通道各写一套接口 |
