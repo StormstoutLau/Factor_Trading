@@ -2,7 +2,7 @@
 
 > **批次**：A-08 + A-09 + A-12（P2×3 合批，「静默降级三连」；终审 §6 整改顺序完成后 P2 残差首组）
 > **日期**：2026-12-08
-> **状态**：**Step 10 执行中**（RULE-5 提交前异构复审 **PASS-WITH-COMMENTS** 0 P1/0 P2/3 P3 已回填 §12 并勾选 X6；验收 **67/71**，剩 D10/C5/DOC3/DOC4 属 docs 关闭提交）；落码与复审链全闭环。feat 提交 + CI 确认进行中。
+> **状态**：**批次关闭（Step 1-10 完成）**：feat `bedda40`（11 files +1626/−14）+ CI run `48031860247` 五 job 全绿 + docs 关闭提交；验收定稿 **71/71**；复审链五轮全闭环（RESEARCH 1 P1 / DESIGN 2 P1+5 P2 / 落码 / 一致性 2 P2 / RULE-5，P1/P2 全程清零）。
 > **上游**：[RESEARCH](RESEARCH_a_08_a_09_a_12_silent_degradation.md)（Step 2 两轮闭环：0 P2/1 P1/7 P3 → 全落回 → 第 2 轮 PASS）/ [DESIGN](DESIGN_a_08_a_09_a_12_silent_degradation.md)（Step 4 两轮闭环：第 1 轮 FAIL 2 P1/5 P2/6 P3 → 全落回 → 第 2 轮 PASS-WITH-COMMENTS）/ [IMPL](IMPL_a_08_a_09_a_12_silent_degradation.md)（Step 6 两轮闭环：PASS 0 P1/0 P2/3 P3 → PASS-WITH-COMMENTS P3-4 已处置）
 > **基线**：`0f8774c`；collect **1849**；全量 **1848 passed + 1 skipped**；mypy **169 files 0**；black **360**；lint-imports **3 kept**；`uv lock --check` exit 0。
 > **目标终态**：collect **1863**（+14）；全量 **1862 passed + 1 skipped**；mypy **169·0**；black **361**；lint/lock 不变；目标测试文件 **14/14**。
@@ -34,7 +34,7 @@
 - [x] **D7** A-12②：`heartbeat_parse_errors` 进程内累计（Redis 异常分支不清零）；readiness body 仅 >0 输出。DoR：C2b/C2c/C3；DoD：T-A12-03/04/05 通过。
 - [x] **D8** 门禁不回归：collect **1863**、全量 **1862+1**、mypy **169·0**、black **361**、lint **3 kept**、`uv lock --check` exit 0（G1-G8 见 §5）。
 - [x] **D9** 回退点完整可逆（IMPL §4）：三文件 `git checkout 0f8774c -- services/{ws_hub,api,api_worker}.py` + 删除新测试文件即回基线；无依赖/数据/持久化变更。
-- [ ] **D10** 文档同步（Step 9）：CHANGELOG 一条 + `DESIGN_p054` §3.6/L422/D13 回写 + PROGRESS 收口，读数与实测一致（DOC1-DOC4）。**现状**：DOC1/DOC2 已落（Step 9）；DOC3/DOC4 待 Step 10。
+- [x] **D10** 文档同步（Step 9/10）：CHANGELOG 一条 + `DESIGN_p054` §3.6/L422/L430/D13 原位回写（零行号漂移）+ PROGRESS 收口，读数与实测一致（DOC1-DOC4 全勾）。**证据**：DOC1-DOC4 + RULE-5 文档一致性抽查。
 
 ---
 
@@ -49,7 +49,7 @@
 - [x] **C2d** `health_ready` isinstance 守卫透传。**DoR**：IMPL C2-d；**DoD**：T-A12-04 端到端 503 通过。
 - [x] **C3** `services/api_worker.py`：`import logging` 落 stdlib 块 + `_log`（L11 后）；`_fresh(raw, key)` fail-closed + 计数 + warning；reader 返回体 +键（异常分支返回累计值）。**DoR**：IMPL C3-a/C3-b；**DoD**：T-A12-01/05 通过。
 - [x] **C4** `tests/test_a08_a09_a12_silent_degradation.py` 14 例，ID/断言/夹具与 IMPL §3.4 一致（命名微差已按 P3-2/P3-4 同步）。**DoR**：IMPL C4；**DoD**：14/14 通过。
-- [ ] **C5** 文档三件（CHANGELOG / DESIGN_p054 / PROGRESS）回写。**现状**：CHANGELOG / DESIGN_p054 与 PROGRESS §3.153 Step 9 记录已落；PROGRESS §1.4.1 翻 done + 批次关闭待 DOC3/Step 10。
+- [x] **C5** 文档三件（CHANGELOG / DESIGN_p054 / PROGRESS）回写。**证据**：feat `bedda40`（CHANGELOG / DESIGN_p054 / PROGRESS §3.153）+ docs 关闭提交（§1.4.1 三行翻 done + 批次关闭）。
 
 ---
 
@@ -105,8 +105,8 @@
 
 - [x] **DOC1** `CHANGELOG.md` 新增一条：gap 帧协议 + `dropped_orders` / `effective` / `heartbeat_parse_errors` 增量 + 两处行为变更（无 publisher 本地生效；非 `<ts>:<int>` 心跳 → 503）+ 门禁读数。**证据**：`[Unreleased]`→`### Changed` 首条（Step 9）。
 - [x] **DOC2** `docs/DESIGN_p054_service_layer.md` §3.6 帧契约补 `gap` 帧、L422 readiness 口径、D13 表述修订。**证据**：§3.6 语义行（L412）/ §3.7 readiness 行（L422）/ §3.7 broadcast-pause 行（L430，补 `effective`）/ D13（L508）四处**原位回写，零行号漂移**（历史批次锚点 L398-L430 / L460-475 保持有效）；Step 9。
-- [ ] **DOC3** `docs/PROGRESS.md` §1.4.1 A-08/A-09/A-12 三行翻 done + §3.153 批次关闭。**现状**：待 Step 10。
-- [ ] **DOC4** 本 CHECKLIST（Step 8/9/10 勾选与 ADD 矩阵回填）。**现状**：待 Step 8-10。
+- [x] **DOC3** `docs/PROGRESS.md` §1.4.1 A-08/A-09/A-12 三行翻 done + §3.153 批次关闭。**证据**：docs 关闭提交（引 feat `bedda40` + CI run `48031860247`）。
+- [x] **DOC4** 本 CHECKLIST（Step 8/9/10 勾选与 ADD 矩阵回填）。**证据**：§10/§12/§13 全部回填，验收定稿 **71/71**。
 - [x] **DOC5** `docs/IMPL_a_08_a_09_a_12_silent_degradation.md` §10 两轮复审记录 + 门禁汇总。**DoD**：已落盘（Step 6）。
 
 ---
@@ -170,20 +170,20 @@
 
 ---
 
-## 13. 验收统计（Step 9 时点）
+## 13. 验收统计（Step 10 定稿）
 
 | 区块 | 条目 | 已验收 | 待执行 |
 |---|---|---|---|
 | §1 DoR | 9 | 9 | 0 |
-| §2 DoD | 10 | 9 | 1（D10 文档同步） |
-| §3 改动验收 | 10 | 9 | 1（C5） |
+| §2 DoD | 10 | 10 | 0 |
+| §3 改动验收 | 10 | 10 | 0 |
 | §4 测试验收 | 18 | 18 | 0 |
 | §5 门禁 | 8 | 8 | 0 |
 | §6 红→绿 | 3 | 3 | 0 |
-| §7 文档同步 | 5 | 3 | 2（DOC3/DOC4） |
+| §7 文档同步 | 5 | 5 | 0 |
 | §8 红线 | 6 | 6 | 0 |
 | §10 Step 8 | 1 | 1 | 0 |
 | §12 RULE-5 | 1 | 1 | 0 |
-| **合计** | **71** | **67** | **4** |
+| **合计** | **71** | **71** | **0** |
 
-> Step 10 RULE-5 后剩余 4 项：D10/C5/DOC3/DOC4 均属 **docs 关闭提交**（CI 确认后：§1.4.1 三行翻 done + 批次关闭 + 本表定稿 **71/71**）。
+> **批次关闭（Step 10 完成，2026-12-08）**：feat `bedda40` + CI run `48031860247` 五 job 全绿（test 3.11 4m31s / test 3.12 6m12s / install-check 45s / lock-check 8s / arch-check 44s）；docs 关闭提交完成 DOC3/DOC4/D10/C5，验收定稿 **71/71**。
