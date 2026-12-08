@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import ssl
 import time
 from typing import Callable
 
 DEFAULT_CIPHERS = "ECDHE+AESGCM:ECDHE+CHACHA20:!aNULL:!MD5:!RC4:!3DES"
+
+_log = logging.getLogger(__name__)
 
 
 def build_ssl_context(
@@ -92,15 +95,19 @@ def build_heartbeat_reader(settings) -> Callable[[], dict[str, object]]:
     from services.bus import SyncRedisBus
 
     bus = SyncRedisBus(settings.redis_url)
+    parse_errors = 0  # A-12 D7：非时间戳负载解析失败计数（进程内累计）
 
-    def _fresh(raw: str | None) -> bool:
+    def _fresh(raw: str | None, key: str) -> bool:
+        nonlocal parse_errors
         if raw is None:
             return False
         head = raw.split(":", 1)[0]
         try:
             ts = float(head)
         except ValueError:
-            return True  # 非时间戳负载（旧 ``"ok"``）→ 以 TTL 存在为准
+            parse_errors += 1  # A-12 D7
+            _log.warning("heartbeat_parse_failed key=%s head=%r len=%d", key, head[:16], len(raw))
+            return False  # A-12 D6：fail-closed
         staleness = float(settings.ready_staleness_seconds)
         return (time.time() - ts) <= staleness
 
@@ -118,15 +125,17 @@ def build_heartbeat_reader(settings) -> Callable[[], dict[str, object]]:
                 "threads": None,
                 "relay_last_unsent": None,
                 "threads_required": required,
+                "heartbeat_parse_errors": parse_errors,  # A-12：不清零
             }
         return {
-            "trading": _fresh(trading_raw),
-            "consumer": _fresh(consumer_raw),
+            "trading": _fresh(trading_raw, "trading"),
+            "consumer": _fresh(consumer_raw, "consumer"),
             "threads": _parse_snapshot(
                 snapshot_raw, staleness=float(settings.ready_staleness_seconds)
             ),
             "relay_last_unsent": _parse_unsent(trading_raw),
             "threads_required": required,
+            "heartbeat_parse_errors": parse_errors,
         }
 
     return read

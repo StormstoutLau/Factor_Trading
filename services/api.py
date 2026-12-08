@@ -41,6 +41,7 @@ def _readiness_body(
     relay_last_unsent: int | None,
     *,
     degraded: bool = False,
+    parse_errors: int = 0,
 ) -> dict:
     body: dict[str, object] = {"status": status}
     if status == "ok":
@@ -55,6 +56,8 @@ def _readiness_body(
         }
     if relay_last_unsent is not None:
         body["relay_last_unsent"] = relay_last_unsent
+    if parse_errors > 0:
+        body["heartbeat_parse_errors"] = parse_errors
     return body
 
 
@@ -65,6 +68,7 @@ def evaluate_readiness(
     threads: dict[str, dict[str, object]] | None = None,
     relay_last_unsent: int | None = None,
     threads_required: bool = False,
+    parse_errors: int = 0,
 ) -> tuple[int, dict]:
     """ready 判定：Redis 心跳 TTL + 线程存活/停滞 + recovery_state + SQLite 可读（§3.7）。"""
     reasons: list[str] = []
@@ -92,7 +96,9 @@ def evaluate_readiness(
 
     if store is None:
         reasons.append("db_uninitialized")
-        return 503, _readiness_body("not_ready", reasons, threads, relay_last_unsent)
+        return 503, _readiness_body(
+            "not_ready", reasons, threads, relay_last_unsent, parse_errors=parse_errors
+        )
     state_meta = store.get_meta("recovery_state")
     try:
         store.max_outbox_seq()
@@ -103,13 +109,16 @@ def evaluate_readiness(
     if state_meta == "failed":
         reasons.append("recovery_failed")
     if reasons:
-        return 503, _readiness_body("not_ready", reasons, threads, relay_last_unsent)
+        return 503, _readiness_body(
+            "not_ready", reasons, threads, relay_last_unsent, parse_errors=parse_errors
+        )
     return 200, _readiness_body(
         "ok",
         reasons,
         threads,
         relay_last_unsent,
         degraded=state_meta == "degraded_positions",
+        parse_errors=parse_errors,
     )
 
 
@@ -265,12 +274,14 @@ def create_app(
                 else None
             )
             unsent = payload.get("relay_last_unsent")
+            errors_value = payload.get("heartbeat_parse_errors", 0)
             status, body = evaluate_readiness(
                 app.state.store,
                 heartbeats={key: bool(payload.get(key, True)) for key in ("trading", "consumer")},
                 threads=threads,
                 relay_last_unsent=unsent if isinstance(unsent, int) else None,
                 threads_required=bool(payload.get("threads_required", False)),
+                parse_errors=errors_value if isinstance(errors_value, int) else 0,
             )
         return JSONResponse(status_code=status, content=body)
 
@@ -343,10 +354,19 @@ def create_app(
     def api_broadcast_pause(payload: dict) -> dict:
         paused = bool(payload.get("paused", True))
         app.state.paused = paused
+        market_hub = app.state.market_hub
         if app.state.publisher is not None:  # F-I9：跨 worker 生效（api + ws_hub 同步）
             channel = settings.admin_channel if settings is not None else "p054:admin"
             app.state.publisher.publish(channel, {"paused": paused})
-        return {"paused": paused}
+            effective = "published"
+            if market_hub is not None:  # A-09 D5：本地同步（幂等）
+                market_hub.set_paused(paused)
+        elif market_hub is not None:  # A-09 D4：无 publisher 本地兜底
+            market_hub.set_paused(paused)
+            effective = "local"
+        else:
+            effective = "none"
+        return {"paused": paused, "effective": effective}
 
     @app.get("/metrics")
     def api_metrics(

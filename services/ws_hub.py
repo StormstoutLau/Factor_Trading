@@ -20,6 +20,8 @@ class ConnectionState:
     closed: bool = False
     close_code: int = 0
     last_pong: float = 0.0
+    gap_from: int | None = None  # A-08：待补发缺口起点（None = 无待发 gap）
+    gap_to: int | None = None  # A-08：待补发缺口终点
 
     def next_frame(self) -> dict | None:
         if self.orders_q:
@@ -48,6 +50,7 @@ class ConnectionHub:
         self._clock = clock
         self._connections: list[ConnectionState] = []
         self._latest: dict[str, dict[str, float]] = {}
+        self.dropped_orders = 0  # A-08 D2：满队列丢弃计数
 
     def set_paused(self, paused: bool) -> None:
         self.paused = paused
@@ -77,6 +80,10 @@ class ConnectionHub:
                 continue  # 连接内去重（I11）
             if len(conn.orders_q) >= self.orders_max:
                 conn.slow_since = conn.slow_since if conn.slow_since is not None else current
+                self.dropped_orders += 1  # A-08 D2
+                # A-08 D1：区间合并（min/max 防御乱序；生产 seq 单调）
+                conn.gap_from = seq if conn.gap_from is None else min(conn.gap_from, seq)
+                conn.gap_to = seq if conn.gap_to is None else max(conn.gap_to, seq)
                 if current - conn.slow_since >= self.slow_seconds:
                     conn.closed = True
                     conn.close_code = 1013
@@ -88,6 +95,12 @@ class ConnectionHub:
                         }
                     )
                 continue  # 未超时前不丢队列内既有帧
+            if conn.gap_from is not None:  # A-08 D1：下一可写时机先补 gap
+                conn.orders_q.append(
+                    {"type": "gap", "from_seq": conn.gap_from, "to_seq": conn.gap_to}
+                )
+                conn.gap_from = None
+                conn.gap_to = None
             conn.last_seq = seq
             conn.orders_q.append({"type": "delta", "seq": seq, "events": [event]})
             delivered += 1

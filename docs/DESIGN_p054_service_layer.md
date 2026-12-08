@@ -409,7 +409,7 @@ Stream 条目字段：`event_id` / `seq` / `kind`（event_type）/ `payload`（c
 - `snapshot.seq` = 该快照**已包含**的最后事件序号（单读事务内 `MAX(outbox.seq)`），与 orders 状态严格一致。
 - 连接建立顺序：**先注册连接（开始收 Pub/Sub）→ 再读快照 → 发 snapshot → 过滤队列中 `seq > S` 的 delta（按 seq 排序去重）→ 转 live**，消除快照与订阅之间的丢帧窗口。
 - 每次连接**必发 snapshot**；`resume.last_seq` 仅回显为 `resumed_from`，若 `last_seq > snapshot.seq` 发 `error:stale_snapshot` 后关闭（客户端状态来自旧库/未来库）。
-- 订单 delta 的 `seq` 严格单调递增；同一连接内重复 seq 由服务端去重；客户端发现缺口 → 主动重连取 snapshot。
+- 订单 delta 的 `seq` 严格单调递增；同一连接内重复 seq 由服务端去重；背压丢弃的 seq 区间以 `{"type":"gap","from_seq":int,"to_seq":int}` 帧显式补告（连接内 FIFO、先于其后的 delta 下发、连续/多次丢弃合并为单区间、**不推进** `last_seq`；客户端应忽略未知帧类型，收到 gap 后按需重连取 snapshot 补齐）；客户端发现缺口 → 主动重连取 snapshot。
 - 行情帧 `tick_seq` 独立；允许缺口；客户端以最新值为准。
 - 心跳：uvicorn 协议层 ping/pong（20s/20s）+ 应用层 `ping/pong`（服务端 15s 主动 ping，30s 无 pong 关闭）。
 - 关闭码：`1013`（慢消费者/过载）、`1008`（鉴权/协议违规）、`1011`（内部错误）。
@@ -419,7 +419,7 @@ Stream 条目字段：`event_id` / `seq` / `kind`（event_type）/ `payload`（c
 | 方法 | 路径 | 鉴权 | 说明 |
 |------|------|------|------|
 | GET | `/health/live` | 无 | 进程存活，恒 200 |
-| GET | `/health/ready` | 无 | Redis PING + `p054:trading:heartbeat` / `p054:consumer:heartbeat` 未过期 + `recovery_state ∈ {complete, degraded_positions}` + SQLite 可读；否则 503 + `reasons[]`（含 `db_uninitialized` / `stale_trading` / `stale_consumer` / `redis_down`） |
+| GET | `/health/ready` | 无 | Redis PING + `p054:trading:heartbeat` / `p054:consumer:heartbeat` 未过期（心跳值须为数字时间戳 `<ts>:<int>` 或数值；非时间戳负载按 stale 处理，fail-closed）+ `recovery_state ∈ {complete, degraded_positions}` + SQLite 可读；否则 503 + `reasons[]`（含 `db_uninitialized` / `stale_trading` / `stale_consumer` / `redis_down`）；心跳解析失败累计 `heartbeat_parse_errors`，仅 >0 时出现在 body（A-12） |
 | GET | `/api/snapshot` | reader | 与 WS snapshot 同 DTO（含 `market`；HTTP 轮询回退） |
 | GET | `/api/orders?status=&limit=&offset=` | reader | 只读；`load_orders()` 内存过滤（自用规模；>1 万单再引入 SQL 过滤），默认 `limit=100`，上限 500 |
 | GET | `/api/orders/{coid}` | reader | 404 语义明确 |
@@ -427,7 +427,7 @@ Stream 条目字段：`event_id` / `seq` / `kind`（event_type）/ `payload`（c
 | GET | `/api/account` | reader | `cash/reserved_cash/market_value/equity/equity_estimate/pricing_degraded/missing_prices/as_of`（市值口径：`equity = cash + market_value`；`reserved_cash` 恒 0 为只读边界） |
 | GET | `/api/events?after_seq=&limit=` | reader | `outbox_after`，默认 100、上限 500 |
 | POST | `/api/ws-ticket` | reader | 返回 `{"ticket":"...","expires_in":30}`；Redis `SET NX EX` |
-| POST | `/api/admin/broadcast-pause` | **admin** | `{"paused":true|false}`；只影响行情推送，不触碰订单路径 |
+| POST | `/api/admin/broadcast-pause` | **admin** | `{"paused":true\|false}`；只影响行情推送，不触碰订单路径；响应增加 `effective: "published"\|"local"\|"none"`——有 publisher 走 Redis 广播并本地同步，无 publisher 但进程内 market hub 存在则本地立即生效，两者皆无返回 `none`（A-09） |
 | GET | `/metrics` | reader（可配关闭鉴权） | Prometheus 文本格式 |
 
 **明确不存在**：`POST /orders`、`POST /orders/{id}/cancel`、`POST /kill`（I15）。
@@ -505,7 +505,7 @@ class ServiceSettings(BaseModel):
 | **D10** | order-flow 预算：容量 `2 × internal`（默认 2/s），`reserve_cancel=1`（submit 不能用保留槽）；两类型桶各 1/s 保留；不设日上限 | Q9 / §17.4 |
 | **D11** | `cancel_ex() -> CancelResult`；`cancel()` 委托保持 bool；所有撤单拒绝写 `AUDIT_CANCEL` + `order.cancel_rejected`；**`cancel_all() -> int` 保持 P-053 契约**，新增 `cancel_all_ex() -> CancelAllReport`（requested/submitted/deferred/rejected） | G15 / Q12；F-D3 修复 |
 | **D12** | WS：每次连接发 snapshot + 之后 live delta；`seq` 严格单调、连接内去重；不做 delta-only 续传（偏差 §8-4） | §19.5 / F7 验收 |
-| **D13** | 背压：订单队列满 → 等待 ≤5s → `error:slow_consumer` + `close(1013)`（绝不静默丢）；行情队列满 → 丢旧/按 symbol 合并 | §19.5 |
+| **D13** | 背压：订单队列满 → 等待 ≤5s（期间丢弃事件按连接合并为待发 gap 区间，恢复可写后先补 `{"type":"gap","from_seq","to_seq"}` 帧并累计 `ConnectionHub.dropped_orders`，**绝不静默丢**）→ 仍满则 `error:slow_consumer` + `close(1013)`；行情队列满 → 丢旧/按 symbol 合并 | §19.5；A-08 |
 | **D14** | 鉴权：`X-API-Key` + `hmac.compare_digest`；WS 一次性 ticket（Redis `SET NX EX` + `GETDEL`）；认证失败 429 独立限流（不占用 FTD） | Q15 / §22.4 |
 | **D15** | TLS 全启用；`allow_plaintext_loopback` 仅显式开启且绑 `127.0.0.1`；用 uvicorn `ssl_context_factory`（top-level、可 pickle）显式设 `minimum_version=TLSv1_2` + `maximum_version=MAXIMUM_SUPPORTED` + AEAD-only cipher，并做启动断言 | Q16 / §22.5；锚点见 [补充调研 §3](RESEARCH_p054_risk_anchors.md)（S68-S72） |
 | **D16** | 可观测性：`prometheus-client` + 四黄金信号 + 领域指标；stdlib JSON 日志；`/metrics` 默认要求 reader key | Q17 / §22.6 |
