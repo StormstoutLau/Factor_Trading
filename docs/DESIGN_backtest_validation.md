@@ -365,7 +365,7 @@ def build_validation_declaration(
 ### 4.4 运行清单（D7，`core/manifest.py`）
 
 ```python
-MANIFEST_SCHEMA_VERSION = "1.0"
+MANIFEST_SCHEMA_VERSION = "1.1"
 
 
 def build_manifest(
@@ -384,15 +384,19 @@ def build_manifest(
 
     - config：dataclass 递归序列化（Path→str、Enum→value、callable→"<callable>"）
     - data：逐文件 {name, exists, sha256, bytes}
-    - environment：python/platform/numpy/pandas/numba
+    - environment：python/platform/numpy/pandas/numba/scipy/sklearn/cvxpy
     - git：commit / dirty（subprocess 失败 → null，不抛）
-    - input_fingerprint：sha256(canonical_json(git.commit, data.sha256, config))
+    - input_fingerprint：sha256(canonical_json(git.commit, git.dirty, data.sha256,
+      config[指纹模式]))；指纹模式 Path→"<path>"（位置无关、保留 set/unset）、
+      callable→稳定说明符（module.qualname + src/code/consts 哈希）
     """
 
 
 def write_manifest(manifest: Mapping[str, Any], paths: Sequence[Path]) -> list[Path]:
     """写入 0..n 个目标目录的 manifest.json；目录不存在则创建。"""
 ```
+
+> **A-15 + A-21 + A-22 补注（2026-12-08，schema 1.1）**：指纹覆盖 `git.dirty`；路径位置不进入指纹（同一数据不同目录 → 同指纹），但 `audit_trace_dir` 等路径字段的 set/unset 差异仍区分；`environment` 增三键；落盘 `manifest.config` 与 `data.dir` 保留绝对路径。详见 [CHECKLIST_a_15_a_21_a_22](CHECKLIST_a_15_a_21_a_22_manifest_fingerprint.md)。
 
 ### 4.5 跨引擎等价（D4，`tests/test_cross_engine_equivalence.py`）
 
@@ -439,13 +443,13 @@ python cli.py run --data-dir ... --trace-dir ./output/trace
 
 ```json
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "run_id": "<uuid4>",
   "input_fingerprint": "sha256:<hex>",
   "git": {"commit": "<40 hex 或 null>", "dirty": true},
   "config": {"initial_capital": 10000000.0, "price_modes": {"trade": "raw", "...": "..."}},
   "data": {"dir": "data/test_ashare", "files": [{"name": "close.pkl", "exists": true, "sha256": "<hex>", "bytes": 123456}]},
-  "environment": {"python": "3.12.10", "platform": "Windows-...", "numpy": "...", "pandas": "...", "numba": "..."},
+  "environment": {"python": "3.12.10", "platform": "Windows-...", "numpy": "...", "pandas": "...", "numba": "...", "scipy": "...", "sklearn": "...", "cvxpy": "..."},
   "caliber": {"ruleset_version": "cn_a_2026_07", "price_modes": {}, "next_day_tradable_mode": "ignored", "api_version": "3.1.0"},
   "timestamps": {"started_at": "...", "finished_at": "..."},
   "outputs": {"trades": "trades.csv", "snapshots": "portfolio_snapshots.csv"},
@@ -455,7 +459,7 @@ python cli.py run --data-dir ... --trace-dir ./output/trace
 
 > **Step 10 补注（F-A2）**：实际实现含 `benchmark` 键（登记 `cfg.benchmark` 原值，未配置为 `null`）——D6 的 `benchmark.configured` 之外，manifest 层保留原始配置便于复现；`repo_root` 为 `build_manifest` 可选参数（默认仓根），不出现在输出中。
 
-**确定性**：`input_fingerprint` 只覆盖 `git.commit`、数据 sha256、配置（不含时间戳/uuid）；同一输入两次运行指纹必须相同，`run_id` 允许不同。
+**确定性**：`input_fingerprint` 只覆盖 `git.commit`、`git.dirty`、数据 sha256、规范化配置（不含时间戳/uuid/环境版本）；同一 commit **且同 dirty 状态**、同数据 sha256、同语义配置 → 指纹相同；路径位置不影响指纹（`Path→"<path>"`，但路径字段 set/unset 仍区分）；环境版本不入指纹（O-1）。`run_id` 允许不同。
 
 ### 5.3 `validation_declaration`
 

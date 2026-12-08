@@ -88,7 +88,16 @@ def test_manifest_fields(tmp_path):
         "outputs",
     }
     assert set(manifest["git"]) == {"commit", "dirty"}
-    assert set(manifest["environment"]) == {"python", "platform", "numpy", "pandas", "numba"}
+    assert set(manifest["environment"]) == {
+        "python",
+        "platform",
+        "numpy",
+        "pandas",
+        "numba",
+        "scipy",
+        "sklearn",
+        "cvxpy",
+    }
     assert set(manifest["timestamps"]) == {"started_at", "finished_at"}
     assert manifest["data"]["files"][0]["name"] == "close.pkl"
 

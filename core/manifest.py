@@ -3,18 +3,21 @@
 设计依据：DESIGN_backtest_validation.md §4.4 / §5.2。目标：任何一个输出目录都能
 自证"它是用哪个 commit、哪份数据、哪份配置跑出来的"。
 
-``input_fingerprint`` 只覆盖 ``git.commit`` / 数据 sha256 / 配置，**不含**时间戳与
-``run_id`` —— 同一输入两次运行的指纹必须相同。
+``input_fingerprint`` 覆盖 ``git.commit + git.dirty`` / 数据 sha256 / 规范化配置（路径位置
+无关），**不含**时间戳、``run_id`` 与环境版本 —— 同一输入两次运行的指纹必须相同。
 """
 
 from __future__ import annotations
 
 import dataclasses
 import hashlib
+import importlib.metadata
+import inspect
 import json
 import logging
 import platform
 import subprocess
+import types
 import uuid
 from datetime import datetime
 from enum import Enum
@@ -26,34 +29,79 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
-MANIFEST_SCHEMA_VERSION = "1.0"
+MANIFEST_SCHEMA_VERSION = "1.1"
 _SHA_CHUNK = 1024 * 1024
 
 
-def _jsonable(value: Any) -> Any:
-    """把任意配置值转成 JSON 可序列化对象。"""
+_FINGERPRINT_PATH_MARKER = "<path>"
+
+
+def _jsonable(value: Any, *, mode: str = "display") -> Any:
+    """把任意配置值转成 JSON 可序列化对象。
+
+    ``mode="display"``：落盘 ``manifest.config``——Path 保留字符串、callable 记
+    ``"<callable>"``；``mode="fingerprint"``：进入 ``input_fingerprint``——Path 归一为
+    ``"<path>"``（保留 set/unset 语义），callable 记稳定说明符（见 ``_callable_descriptor``）。
+    未知对象两个模式共用稳定标记。
+    """
     if value is None or isinstance(value, (bool, int, float, str)):
         return value
     if isinstance(value, Path):
-        return str(value)
+        return str(value) if mode == "display" else _FINGERPRINT_PATH_MARKER
     if isinstance(value, Enum):
-        return _jsonable(value.value)
+        return _jsonable(value.value, mode=mode)
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
         return {
-            field.name: _jsonable(getattr(value, field.name)) for field in dataclasses.fields(value)
+            field.name: _jsonable(getattr(value, field.name), mode=mode)
+            for field in dataclasses.fields(value)
         }
     if isinstance(value, Mapping):
-        return {str(key): _jsonable(item) for key, item in value.items()}
+        return {str(key): _jsonable(item, mode=mode) for key, item in value.items()}
     if isinstance(value, (list, tuple, set)):
-        return [_jsonable(item) for item in value]
+        return [_jsonable(item, mode=mode) for item in value]
     if callable(value):
-        return "<callable>"
+        return "<callable>" if mode == "display" else _callable_descriptor(value)
     if isinstance(value, np.generic):
         return value.item()
     if isinstance(value, np.ndarray):
         return value.tolist()
-    logger.warning("manifest: 无法序列化的配置值 %r，退化为 repr", type(value))
-    return repr(value)
+    marker = f"<unserializable:{type(value).__module__}.{type(value).__qualname__}>"
+    logger.warning("manifest: 无法序列化的配置值 %r，记为 %s", type(value), marker)
+    return marker
+
+
+def _stable_const(value: Any) -> Any:
+    """把 ``code.co_consts`` 规范化为可 JSON 化的稳定结构（嵌套 code 用 co_code 哈希）。"""
+    if isinstance(value, types.CodeType):
+        return ["code", hashlib.sha256(value.co_code).hexdigest(), _stable_const(value.co_consts)]
+    if value is None or isinstance(value, (bool, int, float, str)):
+        return value
+    if isinstance(value, bytes):
+        return ["bytes", value.hex()]
+    if isinstance(value, tuple):
+        return [_stable_const(item) for item in value]
+    if isinstance(value, frozenset):
+        return ["frozenset", sorted(repr(_stable_const(item)) for item in value)]
+    return ["opaque", type(value).__name__]
+
+
+def _callable_descriptor(value: Any) -> str:
+    """指纹用 callable 说明符：模块 + 限定名 + 源码/字节码/常量三段哈希（A-15①）。"""
+    module = getattr(value, "__module__", None) or "?"
+    qualname = getattr(value, "__qualname__", None) or type(value).__qualname__
+    try:
+        source = inspect.getsource(value)
+    except (OSError, TypeError):
+        source = None
+    parts = [f"{module}.{qualname}"]
+    if source is not None:
+        parts.append("src:" + hashlib.sha256(source.encode("utf-8")).hexdigest()[:8])
+    code = getattr(value, "__code__", None)
+    if code is not None:
+        parts.append("code:" + hashlib.sha256(code.co_code).hexdigest()[:8])
+        payload = _canonical_json(_stable_const(code.co_consts)).encode("utf-8")
+        parts.append("consts:" + hashlib.sha256(payload).hexdigest()[:8])
+    return "<callable:" + "#".join(parts) + ">"
 
 
 def _sha256_file(path: Path) -> str | None:
@@ -96,6 +144,14 @@ def _git_info(root: Path) -> dict[str, Any]:
     return info
 
 
+def _dist_version(distribution: str) -> str | None:
+    """已安装分发版本；未安装返回 ``None``（A-21）。"""
+    try:
+        return importlib.metadata.version(distribution)
+    except importlib.metadata.PackageNotFoundError:
+        return None
+
+
 def _environment() -> dict[str, Any]:
     try:
         import numba
@@ -109,6 +165,9 @@ def _environment() -> dict[str, Any]:
         "numpy": np.__version__,
         "pandas": pd.__version__,
         "numba": numba_version,
+        "scipy": _dist_version("scipy"),
+        "sklearn": _dist_version("scikit-learn"),
+        "cvxpy": _dist_version("cvxpy"),
     }
 
 
@@ -116,9 +175,15 @@ def _canonical_json(payload: Any) -> str:
     return json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
 
 
-def _fingerprint(git_commit: str | None, data_files: list[dict[str, Any]], config: Any) -> str:
+def _fingerprint(
+    git_commit: str | None,
+    git_dirty: bool | None,
+    data_files: list[dict[str, Any]],
+    config: Any,
+) -> str:
     payload = {
         "git_commit": git_commit,
+        "git_dirty": git_dirty,
         "data": {item["name"]: item["sha256"] for item in data_files},
         "config": config,
     }
@@ -154,12 +219,15 @@ def build_manifest(
         )
 
     git = _git_info(root)
-    config = _jsonable(cfg)
+    config = _jsonable(cfg)  # display：落盘保留绝对路径
+    fingerprint_config = _jsonable(cfg, mode="fingerprint")  # Path→"<path>"、callable→说明符
 
     return {
         "schema_version": MANIFEST_SCHEMA_VERSION,
         "run_id": str(uuid.uuid4()),
-        "input_fingerprint": _fingerprint(git.get("commit"), files, config),
+        "input_fingerprint": _fingerprint(
+            git.get("commit"), git.get("dirty"), files, fingerprint_config
+        ),
         "git": git,
         "config": config,
         "data": {"dir": str(data_dir), "files": files},
