@@ -5,7 +5,7 @@
 > **上游**：[RESEARCH](RESEARCH_a_14_a_18_a_19_config_and_namespace.md)（Step 2 复审 PASS-WITH-COMMENTS 全落回）/ [DESIGN](DESIGN_a_14_a_18_a_19_config_and_namespace.md)（Step 4 两轮闭环：第 1 轮 PASS-WITH-COMMENTS 0 P1/1 P2/4 P3 全落回 + 第 2 轮单点复核 PASS 放行，见 DESIGN §12）
 > **下游**：[CHECKLIST](CHECKLIST_a_14_a_18_a_19_config_and_namespace.md)（Step 7 已创建：79 验收项 / 13 登记 / 6 占位 = 98 条；创建时 DoR 9/9 已验收）
 > **基线**：`c8fdfbd`；collect **1874** / 全量 **1873 passed + 1 skipped** / mypy **169 files 0** / black **362** / lint-imports **3 kept** / `uv lock --check` exit 0
-> **状态**：**Step 5-6 完成**（实施复审两轮闭环：第 1 轮 **FAIL** 1 P1/5 P3 → 派生机制改 `mode="before"` 实测可行全落回 → 第 2 轮 **PASS-WITH-COMMENTS** 0 P1/0 P2/4 P3 全落回，**放行 Step 7**；见 §10.1）；**Step 9 落码完成**（S1 红 **18 failed / 0 passed** → S2 绿 **18 passed** → S3 回归 **34 passed + 1 skipped** + golden **25 passed** → S4 collect **1892** / 全量 **1891 passed + 1 skipped**，门禁全绿）；未提交。
+> **状态**：**Step 5-6 完成**（实施复审两轮闭环：第 1 轮 **FAIL** 1 P1/5 P3 → 派生机制改 `mode="before"` 实测可行全落回 → 第 2 轮 **PASS-WITH-COMMENTS** 0 P1/0 P2/4 P3 全落回，**放行 Step 7**；见 §10.1）；**Step 9 落码完成**（S1 红 **18 failed / 0 passed** → S2 绿 **18 passed** → S3 回归 **34 passed + 1 skipped** + golden **25 passed** → S4 collect **1892** / 全量 **1891 passed + 1 skipped**，门禁全绿）；**批次关闭**：feat `915d605` + CI run `48238543556` 五 job 全绿（验收定稿 86/86）。
 
 ---
 

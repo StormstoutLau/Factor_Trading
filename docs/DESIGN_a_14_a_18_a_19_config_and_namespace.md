@@ -5,7 +5,7 @@
 > **上游**：[RESEARCH](RESEARCH_a_14_a_18_a_19_config_and_namespace.md)（Step 2 独立复审 **PASS-WITH-COMMENTS** 0 P1 / 2 P2 / 3 P3 全落回；F4 表 8/8 已验证，见 RESEARCH §10）
 > **下游**：[IMPL](IMPL_a_14_a_18_a_19_config_and_namespace.md)（Step 5 已创建：C1-C9 / I-1..I-15 / S0-S4 + S1 红态 18/18 / 低效排除表）→ [CHECKLIST](CHECKLIST_a_14_a_18_a_19_config_and_namespace.md)（Step 7 已创建：79 验收项 + 13 登记 + 6 占位）
 > **基线**：`c8fdfbd`；collect **1874** / 全量 **1873 passed + 1 skipped** / mypy **169 files 0** / black **362** / lint **3 kept** / `uv lock --check` exit 0
-> **状态**：**Step 3-4 完成**（D1-D7 定稿 + 第 1 轮复审 **PASS-WITH-COMMENTS** 0 P1/1 P2/4 P3 全落回 + 第 2 轮单点复核 **PASS** 放行 Step 5；归因扭曲未发现、红态预测 18/18 实证成立，见 §12）；**Step 9 落码实测 18/18 绿 + G1-G7 达标**（见 CHECKLIST §4-§6）；未提交；待 Step 10。
+> **状态**：**Step 3-4 完成**（D1-D7 定稿 + 第 1 轮复审 **PASS-WITH-COMMENTS** 0 P1/1 P2/4 P3 全落回 + 第 2 轮单点复核 **PASS** 放行 Step 5；归因扭曲未发现、红态预测 18/18 实证成立，见 §12）；**批次关闭**：feat `915d605` + CI run `48238543556` 五 job 全绿（验收定稿 86/86）。
 > **用户裁决输入（2026-12-09）**：U-1 不删 `config_v2.py` 三字段；U-2 新字段优先、旧 `P054_ORDER_CSV` fallback；U-3 `model_validator` 派生 + 属性出口（**机制经 Step 6 P1-1 更正为 `mode="before"`**，见 §12.4）；U-4 不修 `EventLog` 默认值。
 
 ---

@@ -2,7 +2,7 @@
 
 > **批次**：A-14 + A-18 + A-19（P3×3 合批；终审整改顺序的「P3 配置组」）
 > **日期**：2026-12-09
-> **状态**：**Step 7-10 审查验收完成**（Step 8 一致性复审全落回见 §10；Step 9 TDD 落码红→绿见 §4-§6；Step 10 门禁独立重跑全绿 + RULE-5 **PASS-WITH-COMMENTS** 0 P1/0 P2/3 P3 全落回 + ADD 四阶段 PASS + 取证矩阵回填，见 §11-§12）→ **提交就绪**（83/86，剩 D10/C9/DOC4 属 docs 关闭提交）。
+> **状态**：**批次关闭（Step 1-10 全通过，2026-12-09）**：feat `915d605` 推送，CI run `48238543556` 五 job 全绿（test 3.11 5m53s / test 3.12 6m13s / install-check 1m1s / lock-check 7s / arch-check 50s）；验收定稿 **86/86**（RULE-5 **PASS-WITH-COMMENTS** 0 P1/0 P2/3 P3 全落回，见 §12）。
 > **上游**：[RESEARCH](RESEARCH_a_14_a_18_a_19_config_and_namespace.md)（Step 2 复审 **PASS-WITH-COMMENTS** 0 P1/2 P2/3 P3 全落回，F4 8/8）/ [DESIGN](DESIGN_a_14_a_18_a_19_config_and_namespace.md)（Step 4 两轮闭环：第 1 轮 PASS-WITH-COMMENTS 0 P1/1 P2/4 P3 + 第 2 轮单点 PASS；§12.4 承接 Step 6 机制更正）/ [IMPL](IMPL_a_14_a_18_a_19_config_and_namespace.md)（Step 5 方案 + Step 6 两轮：第 1 轮 **FAIL** 1 P1/5 P3 → `mode="before"` 重写 → 第 2 轮 PASS-WITH-COMMENTS 0 P1/0 P2/4 P3 全落回，§10.1）
 > **基线（`c8fdfbd`，2026-12-09 实测）**：collect **1874**；全量 **1873 passed + 1 skipped**；mypy **169 files 0**；black **362**；lint-imports **3 kept**；`uv lock --check` exit 0；回归子集基线：a05 文件 **8** / p060b_trading_worker **5** / p055_runtime **8** / a02_thread_resilience **14** / `-k golden` **25**。
 > **目标终态**：collect **1892**（+18）；全量 **1891 passed + 1 skipped**；mypy **169·0**；black **363**；lint 3 kept；lock exit 0；本批 **18/18**。
@@ -34,7 +34,7 @@
 - [x] **D7** A-19 非法值 fail-fast：空串/空白/首尾冒号/双冒号/None → `ValidationError`；`ServiceSettings` 派生与 TLS/密钥校验共存。**DoD**：T-A19-04 通过。
 - [x] **D8** A-19 接线：ticket prefix、heartbeat reader、`Heartbeat`、`ConsumerLoop`、market channel 全部经 settings/property；显式 `beat_once(key=)`/`run(heartbeat_key=)` 兼容。**DoD**：T-A19-05..10 通过 + T-B12a 回归。
 - [x] **D9** 兼容不回归：A-05 默认锁零改动、鸭子 fixture 零改动（getattr 防御）、2 处 monkeypatch 仅签名适配。**DoD**：T-R1..T-R4 全绿（Step 10 复跑 34+1 / golden 25）。
-- [ ] **D10** 门禁 G1-G7 达目标读数；C9 文档同步完成。**DoD**：§5/§7 全勾。（G1-G7 已达，剩 DOC4/C9 收口——docs 关闭提交时勾选）
+- [x] **D10** 门禁 G1-G7 达目标读数；C9 文档同步完成。**DoD**：§5/§7 全勾（Step 10 复跑同值 + docs 关闭提交）。
 
 ---
 
@@ -57,7 +57,7 @@
 - [x] **C7b** `run_embedded` 两处 `serve` 传 `heartbeat_key`（settings None 时字面量 fallback）。**DoR**：IMPL I-15；**DoD**：读回 + T-R2。
 - [x] **C8a** 新增 `tests/test_a14_a18_a19_config_namespace.py` **18 例**（T-A14×2 / T-A18×6 / T-A19×10）。**DoR**：IMPL §3.8；**DoD**：S2 18 passed。
 - [x] **C8b** 2 处既有 monkeypatch 签名适配：`test_a02 L493` / `test_p060b L96` → `lambda event_log, **kwargs: object()`。**DoR**：IMPL §3.7；**DoD**：两文件全绿。
-- [ ] **C9** 文档同步：CHANGELOG 一条；`DESIGN_p054` §3.8 补 4 字段 + namespace；PROGRESS 台账。**DoR**：IMPL C9；**DoD**：§7 DOC1-DOC4。（DOC1-DOC3 完成，DOC4 待 docs 关闭提交）
+- [x] **C9** 文档同步：CHANGELOG 一条；`DESIGN_p054` §3.8 补 4 字段 + namespace；PROGRESS 台账。**DoR**：IMPL C9；**DoD**：§7 DOC1-DOC4 全勾（docs 关闭提交）。
 
 ---
 
@@ -121,7 +121,7 @@
 - [x] **DOC1** `CHANGELOG.md` 新增一条：A-14 字段删除（kwargs TypeError + dict 静默忽略）；A-18 三个新 env + 旧 `P054_ORDER_CSV` 兼容（新优先）；A-19 `P054_NAMESPACE` 派生 + 非法 fail-fast + 切换=换键空间不迁移；门禁读数 + CHECKLIST 链接。**证据**：`[Unreleased] → ### Changed` 首条（2026-12-09）。
 - [x] **DOC2** `docs/DESIGN_p054_service_layer.md` §3.8 配置块补 4 字段 + namespace 派生说明（其余既有行不动）。**证据**：配置块 +「A-18/A-19 增量」段各 1 处原位插入。
 - [x] **DOC3** 批次四文档状态收口（RESEARCH/DESIGN/IMPL 表头状态与下游链接；DESIGN_p054 如涉及其它口径按实测回写）。**证据**：RESEARCH 下游链 / DESIGN 状态 / IMPL 状态 / 本 CHECKLIST 状态行均回写至 Step 9 实测。
-- [ ] **DOC4** `docs/PROGRESS.md`：§1.4.1 三行翻 done（定点编辑，禁 replace_all）+ §3.155 Step 7-10 记录 + 批次关闭。**部分完成**：§1.4.1 三行已更新为 Step 1-9 完成（仍 in-progress）+ §3.155 Step 9 记录已回填；翻 done 与批次关闭待 Step 10。
+- [x] **DOC4** `docs/PROGRESS.md`：§1.4.1 三行翻 done（定点编辑，禁 replace_all）+ §3.155 Step 7-10 记录 + 批次关闭。**证据**：三行 done（feat `915d605` + CI run `48238543556` 五 job 全绿）+ §3.155 已关闭（docs 关闭提交）。
 
 ---
 

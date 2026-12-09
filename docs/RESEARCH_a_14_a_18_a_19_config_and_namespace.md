@@ -4,7 +4,7 @@
 > **日期**：2026-12-08
 > **状态**：**Step 1-2 完成**（E3 21 条 C-* + 调用链 4 条 + E2 探针 **19/19 OK**〔复审落回后重放，exit 0〕+ T1×7 / T2×1；Step 2 独立复审 **PASS-WITH-COMMENTS** 0 P1/2 P2/3 P3 全落回，F4 文献验证表 8/8 已验证，见 §10）；未写任何业务代码、未提交；可进 Step 3。
 > **上游**：[REVIEW §4 A-14/A-18/A-19](REVIEW_framework_audit_2026-12-04.md#L108-L117)（初版）、[复核 L171-L172](REVIEW_framework_audit_recheck_2026-12-04.md#L171-L172)（A-14 维持 P3）、[复核 L101/L212](REVIEW_framework_audit_recheck_2026-12-04.md#L101)（A-19 补 `p054:ticket:`）、[复核 §4 L279-L280](REVIEW_framework_audit_recheck_2026-12-04.md#L279-L280)（A-18/A-19 维持 P3）、[终审 §6 立项清单](REVIEW_framework_audit_2026-12-04.md#L199-L225)（P3-1/P3-5/P3-6，A-18/A-19 依赖 A-05）；PROGRESS §1.4.1 L272/L276/L277（立项前 pending）。
-> **下游**：[DESIGN](DESIGN_a_14_a_18_a_19_config_and_namespace.md)（Step 3-4 完成）→ [IMPL](IMPL_a_14_a_18_a_19_config_and_namespace.md)（Step 5-6 完成）→ [CHECKLIST](CHECKLIST_a_14_a_18_a_19_config_and_namespace.md)（Step 7-9 完成：S1 红 18/18 → S2 绿 18/18 + 门禁 G1-G7 全绿，待 Step 10）。
+> **下游**：[DESIGN](DESIGN_a_14_a_18_a_19_config_and_namespace.md)（Step 3-4 完成）→ [IMPL](IMPL_a_14_a_18_a_19_config_and_namespace.md)（Step 5-6 完成）→ [CHECKLIST](CHECKLIST_a_14_a_18_a_19_config_and_namespace.md)（**批次关闭**：feat `915d605` + CI run `48238543556` 五 job 全绿，验收定稿 86/86）。
 > **基线**：`c8fdfbd`（A-10+A-11 关闭提交，工作树干净）；collect **1874**；全量 **1873 passed + 1 skipped**（上批 CI run `48065133577` 五 job 全绿）；mypy **169 files 0**；black **362**；lint-imports **3 kept, 0 broken**；`uv lock --check` exit 0。
 > **档案位**：T1（配置真值面 + 运行时产物/键命名面；零并发/事务语义变更）。
 
