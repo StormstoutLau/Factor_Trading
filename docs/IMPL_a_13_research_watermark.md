@@ -5,7 +5,7 @@
 > **上游**：[RESEARCH](RESEARCH_a_13_research_watermark.md)（Step 2 复审 PASS-WITH-COMMENTS 全落回）/ [DESIGN](DESIGN_a_13_research_watermark.md)（Step 3-4 完成；Step 4 复审 **PASS-WITH-COMMENTS** 0 P1/1 P2/2 P3 全落回，见 DESIGN §9）
 > **下游**：CHECKLIST（Step 7）——本文件 C-A13-1..7 / S0-S4 / T-R1..T-R5 / G1-G8 为其输入。
 > **基线**：`b38364e`；collect **1910** / 全量 **1909 passed + 1 skipped** / mypy **170 files 0** / black **365** / lint-imports **3 kept, 0 broken** / `uv lock --check` exit 0 / 覆盖率 **90.33%**。
-> **状态**：**Step 5-6 完成**（实施文档定稿；Step 6 独立复审 **PASS-WITH-COMMENTS** 0 P1/0 P2/**2 P3** 全落回——版本核验 4 依赖零新增、注入点逐点可实现、测试源码 ast.parse exit 0 + 10 例与 DESIGN 逐例映射、mock 兼容实测、black 88 列预检 9 行超限已登记 S2 归一化，见 §12）；未写业务代码、未提交；可进 Step 7。
+> **状态**：**Step 5-6 完成**（实施文档定稿；Step 6 独立复审 **PASS-WITH-COMMENTS** 0 P1/0 P2/**2 P3** 全落回——版本核验 4 依赖零新增、注入点逐点可实现、测试源码 ast.parse exit 0 + 10 例与 DESIGN 逐例映射、mock 兼容实测、black 88 列预检 9 行超限已登记 S2 归一化，见 §12）。**批次关闭（2026-12-09）**：feat `2c06a02` 推送，CI run `48336352419` 六 job 全绿；下游 CHECKLIST 全链完成，见 [CHECKLIST](CHECKLIST_a_13_research_watermark.md)。
 
 ---
 

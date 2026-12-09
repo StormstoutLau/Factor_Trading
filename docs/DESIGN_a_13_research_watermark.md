@@ -6,7 +6,7 @@
 > **下游**：IMPL（Step 5）→ CHECKLIST（Step 7）
 > **基线**：`b38364e`（A-16+A-17 关闭提交，工作树干净）；collect **1910**；全量 **1909 passed + 1 skipped**；mypy **170 files 0**；black **365**；lint-imports **3 kept, 0 broken**；`uv lock --check` exit 0；覆盖率 **90.33%**。
 > **档案位**：T1（Layer-1：`core/` 报告运行时 + `tests/`）。
-> **状态**：**Step 3-4 完成**（D-A13-1..8 定稿，U-A13-3/4/5 全部裁决；Step 4 独立复审 **PASS-WITH-COMMENTS** 0 P1/**1 P2**/2 P3 全落回——签名可实现 / import 无环 / mock 兼容实测 / 归因扭曲零 / 反方三点：两点维持一点修订，见 §9）；未写业务代码、未提交；可进 Step 5。
+> **状态**：**Step 3-4 完成**（D-A13-1..8 定稿，U-A13-3/4/5 全部裁决；Step 4 独立复审 **PASS-WITH-COMMENTS** 0 P1/**1 P2**/2 P3 全落回——签名可实现 / import 无环 / mock 兼容实测 / 归因扭曲零 / 反方三点：两点维持一点修订，见 §9）。**批次关闭（2026-12-09）**：feat `2c06a02` 推送，CI run `48336352419` 六 job 全绿；下游 IMPL → CHECKLIST 全链完成，见 [CHECKLIST](CHECKLIST_a_13_research_watermark.md)。
 
 ---
 

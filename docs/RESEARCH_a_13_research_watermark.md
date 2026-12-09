@@ -2,7 +2,7 @@
 
 > **批次**：A-13（P3；终审整改最后一项「数据与门禁组」之后的收尾项）
 > **日期**：2026-12-09
-> **状态**：**Step 1-2 完成**（E3 事实 13 条 + E2 探针 **12/12 OK** + T1×4；Step 2 独立复审 **PASS-WITH-COMMENTS** 0 P1/**1 P2**/3 P3 全落回——DOI 3/3 元数据命中（S3 直解析通道失灵经同源 search 通道证实）、锚点 13/13 hit、探针重放 12/12 OK exit 0，见 §9）；未写业务代码、未提交；下游待 DESIGN（Step 3）。
+> **状态**：**Step 1-2 完成**（E3 事实 13 条 + E2 探针 **12/12 OK** + T1×4；Step 2 独立复审 **PASS-WITH-COMMENTS** 0 P1/**1 P2**/3 P3 全落回——DOI 3/3 元数据命中（S3 直解析通道失灵经同源 search 通道证实）、锚点 13/13 hit、探针重放 12/12 OK exit 0，见 §9）。**批次关闭（2026-12-09）**：feat `2c06a02` 推送，CI run `48336352419` 六 job 全绿；下游 DESIGN → IMPL → CHECKLIST 全链完成，见 [CHECKLIST](CHECKLIST_a_13_research_watermark.md) 与 [PROGRESS §3.157](PROGRESS.md)。
 > **上游**：[REVIEW §3 A-13](REVIEW_framework_audit_2026-12-04.md#L104)（初版 P2：无基准、无多重检验 → 绩效不可对外）→ [复核 §A-13](REVIEW_framework_audit_recheck_2026-12-04.md#L159-L165)（**降级 P3**：已披露能力边界，非隐藏缺陷）→ [终审确认](REVIEW_framework_audit_final_2026-12-04.md#L51)（`validation.py` L16-27 已披露）；PROGRESS §1.4.1 L271（pending，依赖 U-P051b-8 / 基准数据链路）。
 > **基线**：`b38364e`（A-16+A-17 关闭提交，工作树干净）；collect **1910**；全量 **1909 passed + 1 skipped**（CI run `48302391919` 六 job 全绿——该 run 为 docs 关闭提交 `b38364e` 自身触发，docs-only；代码态 run = `48300359670`（feat `b62eac9`），两 run 代码面相同，Step 2 P3-1 注记）；mypy **170 files 0**；black **365**；lint-imports **3 kept, 0 broken**；`uv lock --check` exit 0；覆盖率 **90.33%**。
 > **档案位**：T1（Layer-1：`core/` 报告运行时 + `tests/`；四文档 + Review 全链）。

@@ -2,7 +2,7 @@
 
 > **批次**：A-13（P3；终审整改最后一项）
 > **日期**：2026-12-09
-> **状态**：**Step 7-9 完成**（清单创建 + Step 8 一致性复审 PASS-WITH-COMMENTS 1 P3 已登记 + Step 9 TDD 落码：S0 现场 4 文档 + collect 1910 → S1 红 **collection error（1 error / 0 collected）** → S2 绿 **10 passed**；S3 回归 4/25/45/11/6 + black 366；S4 门禁 **G1-G8 全达标**，含 G8 coverage **90.35% ≥ 85**；DOC1/DOC2 已写；未提交；可进 Step 10）。
+> **状态**：**批次关闭（Step 7-10 完成，2026-12-09）**——Step 9 TDD 落码：S1 红 **collection error（1 error / 0 collected）** → S2 绿 **10 passed**；S4 门禁 **G1-G8 全达标**（coverage **90.35% ≥ 85**）+ Step 10 独立重跑**全同值**；RULE-5 异构复审 **PASS-WITH-COMMENTS**（0 P1/0 P2/2 P3 落回，§10.1-10.3）；feat `2c06a02` 推送，**CI run `48336352419` 六 job 全绿**；docs 关闭提交 = 本文件 C-A13-7 / DOC3 / DOC4 / 统计定稿回填 + 三上游表头收口 + [PROGRESS §3.157](PROGRESS.md)。
 > **上游**：[RESEARCH](RESEARCH_a_13_research_watermark.md)（Step 2 复审 **PASS-WITH-COMMENTS** 0 P1/1 P2/3 P3 全落回，DOI 3/3 + 锚点 13/13 + 探针重放 12/12）/ [DESIGN](DESIGN_a_13_research_watermark.md)（Step 4 复审 **PASS-WITH-COMMENTS** 0 P1/1 P2/2 P3 全落回，import 无环 + mock 兼容实测）/ [IMPL](IMPL_a_13_research_watermark.md)（Step 6 复审 **PASS-WITH-COMMENTS** 0 P1/0 P2/2 P3 全落回，测试源码 ast.parse exit 0 + 版本核验 4 依赖零新增）
 > **基线（`b38364e`，2026-12-09 实测）**：collect **1910**（11.27s）；全量 **1909 passed + 1 skipped**；mypy **170 files 0**；black **365**；lint-imports **3 kept, 0 broken**；`uv lock --check` exit 0；覆盖率 **90.33%**。
 > **目标终态**：collect **1920**（+10）；全量 **1919 passed + 1 skipped**；mypy **170 files 0**；black **366**；lint 3 kept；lock exit 0；coverage **≥85**；本批 **10/10**；CI **6 job**。
@@ -43,7 +43,7 @@
 - [x] **C-A13-4** 新建 `tests/test_a13_research_watermark.py` **10 例**（全文见 IMPL §5）。**DoR**：IMPL §5、DESIGN §5；**DoD**：S1 collection error → S2 **10 passed**。
 - [x] **C-A13-5** `docs/CODE_WIKI.md`：报告产物表补「研究内参水印」行 + `generate_report` 说明补指针。**DoR**：IMPL §1；**DoD**：DOC2 读回。
 - [x] **C-A13-6** `CHANGELOG.md`：`[Unreleased] → ### Changed` 首条 A-13（读数 + CHECKLIST 链接）。**DoR**：IMPL §1；**DoD**：DOC1 单条 diff 实测。
-- [ ] **C-A13-7** `docs/PROGRESS.md`：§1.4.1 A-13 行（定点编辑）+ §3.157 Step 7-10 台账 + 批次关闭。**DoR**：IMPL §1；**DoD**：DOC4（Step 9 台账写入；批次关闭待 Step 10）。
+- [x] **C-A13-7** `docs/PROGRESS.md`：§1.4.1 A-13 行（定点编辑）+ §3.157 Step 7-10 台账 + 批次关闭。**DoR**：IMPL §1；**DoD**：DOC4。**证据**：A-13 行 done（绑 feat `2c06a02` + CI run `48336352419`）+ §3.157 Step 10 段 + 批次关闭行（docs 关闭提交）。
 
 ---
 
@@ -102,8 +102,8 @@
 
 - [x] **DOC1** `CHANGELOG.md`：`[Unreleased] → ### Changed` 首条 A-13（txt banner / CSV 行 / `report_data` 与 `additional_info` 字段 / 10 键声明不变）+ 门禁读数 + CHECKLIST 链接。**证据**：单条 diff 实测。
 - [x] **DOC2** `docs/CODE_WIKI.md`：报告产物表补「研究内参水印」行（txt 首部 / csv 表头后首行）+ `generate_report` 说明补「缺基准/trials 时强制水印」。**证据**：读回。
-- [ ] **DOC3** 批次四文档状态收口：RESEARCH/DESIGN/IMPL 表头状态与下游链接、本 CHECKLIST 状态行，全部回写至 Step 9/10 实测。**证据**：四文件状态行 diff。
-- [ ] **DOC4** `docs/PROGRESS.md`：§1.4.1 A-13 行翻 done（**定点编辑，禁 replace_all**）+ §3.157 Step 7-10 记录 + 批次关闭（feat 提交 + CI run 六 job 全绿）。**证据**：done 行 + §3.157 关闭段。
+- [x] **DOC3** 批次四文档状态收口：RESEARCH/DESIGN/IMPL 表头状态与下游链接、本 CHECKLIST 状态行，全部回写至 Step 9/10 实测。**证据**：四文件状态行 diff（docs 关闭提交）。
+- [x] **DOC4** `docs/PROGRESS.md`：§1.4.1 A-13 行翻 done（**定点编辑，禁 replace_all**）+ §3.157 Step 7-10 记录 + 批次关闭（feat `2c06a02` + CI run `48336352419` 六 job 全绿）。**证据**：done 行 + §3.157 关闭段（docs 关闭提交）。
 
 ---
 
@@ -192,3 +192,4 @@
 - **占位 6 条**：S8-1 + ADD×4 + RULE-5。
 - **合计 73 条**；创建时已验收 **13**（DoR 8 + U 裁决 5），待 Step 8/9/10 **60**（验收项 50 + O 登记 4 + 占位 6）。
 - **算术复核（Step 7 机械计数）**：DoR 8 + DoD 8 + C 7 + T 15 + G 8 + F 3 + DOC 4 + X 5 = **58**；58 + U/O 9 + 占位 6 = **73**。
+- **Step 10 关闭定稿（2026-12-09）**：待验收 60 条全部完成——占位 6（S8-1 + ADD×4 + RULE-5）回填于 §10 / §10.1-10.3；验收项 50 全勾（C-A13-7 / DOC3 / DOC4 于 docs 关闭提交回填）；O-A13-1..4 承接排期登记完成（沿 U-P051b-8 / 基准数据链路）；**73/73 关闭**；feat `2c06a02` + CI run `48336352419` 六 job 全绿。
