@@ -15,6 +15,13 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
+# A-16：数据来源默认披露（适配器会覆盖）；默认调用方自备
+DEFAULT_DATA_PROVENANCE: dict[str, str] = {
+    "price_adjustment": "caller",
+    "masks_source": "caller",
+    "industry_cap": "unsupported",
+}
+
 
 def _validate_frames(
     close: pd.DataFrame,
@@ -91,6 +98,9 @@ class DataLoaderV3:
 
         # 资产信息 (P3.2)
         self._asset_info: dict = {}
+
+        # A-16：数据来源披露（adapter 会覆盖）；默认调用方自备
+        self.data_provenance: dict[str, str] = dict(DEFAULT_DATA_PROVENANCE)
 
         logger.info("DataLoaderV3 初始化完成")
 
@@ -254,6 +264,7 @@ class DataLoaderV3:
             "mask_data": self.mask_data,
             "dates": self.dates,
             "stocks": self.stocks,
+            "data_provenance": self.data_provenance,
         }
         with open(path, "wb") as f:
             pickle.dump(save_dict, f)
@@ -278,6 +289,7 @@ class DataLoaderV3:
         dl.mask_data = save_dict["mask_data"]
         dl.dates = save_dict["dates"]
         dl.stocks = save_dict["stocks"]
+        dl.data_provenance = dict(save_dict.get("data_provenance", DEFAULT_DATA_PROVENANCE))
         dl.n_dates = len(dl.dates)
         dl.n_stocks = len(dl.stocks)
         dl._build_maps()

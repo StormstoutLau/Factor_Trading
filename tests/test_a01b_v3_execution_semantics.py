@@ -38,6 +38,7 @@ LIMITATION_KEYS = {
     "cash_guard",
     "masks_applied",
     "price_guard",
+    "data_provenance",
 }
 
 METRICS_METHOD_KEYS = {
@@ -204,7 +205,7 @@ def test_t07_limitations_schema_1_1():
     )
     limitations = results["limitations"]
     assert set(limitations) == LIMITATION_KEYS
-    assert limitations["schema_version"] == "1.4"
+    assert limitations["schema_version"] == "1.5"
     assert limitations["purpose"] == engine.purpose
     assert limitations["unsupported_features"] == engine.unsupported_features
     assert limitations["selection_rule"] == "long_only_signal_desc_top_n"

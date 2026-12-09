@@ -23,27 +23,51 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Cache pip
-        uses: actions/cache@v4
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.3.3
         with:
-          path: ~/.cache/pip
-          key: ${{ runner.os }}-pip-${{ matrix.python-version }}-${{ hashFiles('pyproject.toml') }}
-          restore-keys: |
-            ${{ runner.os }}-pip-${{ matrix.python-version }}-
+          version: "0.11.14"
 
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install ".[dev,services]"
+      - name: Install dependencies (locked)
+        run: uv sync --frozen --extra dev --extra services
 
       - name: Prepare test fixture
-        run: python scripts/prepare_test_fixture.py
+        run: uv run python scripts/prepare_test_fixture.py
 
       - name: Run tests
-        run: python -m pytest tests/ --tb=short -q
+        run: uv run python -m pytest tests/ --tb=short -q
 
       - name: Type check (mypy)
-        run: python -m mypy --explicit-package-bases --check-untyped-defs core agents filter scripts batch_backtest strategy_evaluation strategies cli.py order_strategy web factor_library tools examples live services
+        run: uv run python -m mypy --explicit-package-bases --check-untyped-defs core agents filter scripts batch_backtest strategy_evaluation strategies cli.py order_strategy web factor_library tools examples live services
+
+  quality:
+    runs-on: ubuntu-latest
+    env:
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: "0.11.14"
+
+      - name: Install dependencies (locked)
+        run: uv sync --frozen --extra dev --extra services
+
+      - name: Format check (black)
+        run: uv run black --check .
+
+      - name: Prepare test fixture
+        run: uv run python scripts/prepare_test_fixture.py
+
+      - name: Coverage gate
+        run: uv run python -m pytest tests/ --tb=short -q --cov=core --cov=live --cov=services --cov=strategies --cov-report=term-missing --cov-fail-under=85 --deselect tests/test_p061_trace_e2e.py::test_t_d04_trace_overhead_below_ten_percent
 
   lock-check:
     runs-on: ubuntu-latest
@@ -68,13 +92,16 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install ".[dev,services]"
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: "0.11.14"
+
+      - name: Install dependencies (locked)
+        run: uv sync --frozen --extra dev --extra services
 
       - name: Dependency direction contracts
-        run: lint-imports
+        run: uv run lint-imports
 
   install-check:
     runs-on: ubuntu-latest

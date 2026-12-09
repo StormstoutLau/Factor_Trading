@@ -46,6 +46,7 @@ LIMITATION_KEYS = {
     "cash_guard",
     "masks_applied",
     "price_guard",
+    "data_provenance",
 }
 
 PRICE_GUARD_KEYS = {
@@ -263,7 +264,7 @@ def test_t11_limitations_schema_1_4():
     _, results = _run(close, factor, open_)
     limitations = results["limitations"]
     assert set(limitations) == LIMITATION_KEYS
-    assert limitations["schema_version"] == "1.4"
+    assert limitations["schema_version"] == "1.5"
     guard = limitations["price_guard"]
     assert set(guard) == PRICE_GUARD_KEYS
     assert guard == {
@@ -368,7 +369,7 @@ def test_t16_existing_test_modules_schema_synced():
     ]
     for name in modules:
         module = importlib.import_module(name)
-        assert len(module.LIMITATION_KEYS) == 16, name
+        assert len(module.LIMITATION_KEYS) == 17, name
         assert "price_guard" in module.LIMITATION_KEYS, name
 
 

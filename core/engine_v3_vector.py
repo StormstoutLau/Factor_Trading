@@ -71,7 +71,7 @@
     - 执行价格 valid = isfinite(p) and p > 0；无效价标的当日不可交易：
       买入剔除（权重留现金、不补位），卖出保留持仓（延迟到下次再平衡）。
     - 所有已提供价格/因子/掩码矩阵须与 close 同形/同索引/同列；价格/因子为数值 dtype。
-    - limitations schema 1.4 新增 price_guard；无效 close 的估值仍由调用方负责。
+    - limitations schema 1.5 新增 data_provenance（1.4 新增 price_guard）；无效 close 的估值仍由调用方负责。
 """
 
 from __future__ import annotations
@@ -108,7 +108,7 @@ from core.metrics import METRICS_METHOD
 logger = logging.getLogger(__name__)
 
 # A-01a/A-01b1/A-01b2/A-01b3 结果限制块：模块级常量（单一真相源）
-V3_LIMITATION_SCHEMA_VERSION: str = "1.4"
+V3_LIMITATION_SCHEMA_VERSION: str = "1.5"
 V3_SELECTION_RULE: str = "long_only_signal_desc_top_n"
 V3_TIE_BREAK: str = "signal_desc_index_asc"
 V3_SIGNAL_TIMING: str = "same_close"
@@ -860,6 +860,7 @@ class VectorBacktestEngine:
                 "sellable": "sellable" in dl.mask_data,
                 "policy": self._mask_policy,
             },
+            "data_provenance": dict(dl.data_provenance),
             "price_guard": {
                 "validity_rule": V3_PRICE_VALIDITY_RULE,
                 "invalid_policy": V3_INVALID_PRICE_POLICY,

@@ -61,6 +61,7 @@ LIMITATION_KEYS = {
     "cash_guard",
     "masks_applied",
     "price_guard",
+    "data_provenance",
 }
 
 
@@ -261,7 +262,7 @@ def test_t11_limitations_schema_1_3():
     limitations = results["limitations"]
 
     assert set(limitations) == LIMITATION_KEYS
-    assert limitations["schema_version"] == "1.4"
+    assert limitations["schema_version"] == "1.5"
     assert limitations["execution_price"] == "close"
     assert limitations["execution_timing"] == "next_close"
     assert limitations["signal_timing"] == "lagged_close"
