@@ -5,7 +5,7 @@
 > **上游**：[RESEARCH](RESEARCH_a_16_a_17_data_stack_ci_gates.md)（Step 2 复审 PASS）/ [DESIGN](DESIGN_a_16_a_17_data_stack_ci_gates.md)（Step 3-4 完成；Step 4 复审 **PASS-WITH-COMMENTS** 0 P1/1 P2/4 P3 全落回，见 DESIGN §9）
 > **下游**：[CHECKLIST](CHECKLIST_a_16_a_17_data_stack_ci_gates.md)（Step 7 已创建：80 验收项 / **13 登记**（Step 9 增补 O-A17-5）/ 6 占位 = **99 条**；创建时 DoR 9/9 + U 裁决 4 已验收；本文件 C1-C9 / S0-S4 / T-R / G1-G8 为输入）。
 > **基线**：`7f41c81`；collect **1892** / 全量 **1891 passed + 1 skipped** / mypy **169 files 0** / black **363**（锁版本 26.5.1 与本地 26.10.1 同值）/ lint-imports **3 kept** / `uv lock --check` exit 0 / 覆盖率 TOTAL **90.34%**。
-> **状态**：**Step 5-6 完成**（实施复审 **PASS-WITH-COMMENTS** 0 P1/0 P2/3 P3 全落回——运行时原型五场景实证通过（hfq 0.0 / raw -0.5 / 掩码语义 / 缺失安全 / pickle 兼容），见 §11）；**Step 9 落码完成**（S1 红 **18 failed / 0 passed** → S2 绿 **18 passed**；回归 119 / 25 / 8 / 33+1；S4 门禁 **G1-G8 全达标**，含 G8 coverage **90.33% ≥ 85**；O-A17-5 已登记）；未提交；可进 Step 10。
+> **状态**：**Step 5-6 完成**（实施复审 **PASS-WITH-COMMENTS** 0 P1/0 P2/3 P3 全落回——运行时原型五场景实证通过（hfq 0.0 / raw -0.5 / 掩码语义 / 缺失安全 / pickle 兼容），见 §11）；**Step 9 落码完成**（S1 红 **18 failed / 0 passed** → S2 绿 **18 passed**；回归 119 / 25 / 8 / 33+1；S4 门禁 **G1-G8 全达标**，含 G8 coverage **90.33% ≥ 85**；O-A17-5 已登记）；**Step 10 审查验收 + 批次关闭**（门禁独立重跑 G1-G8 同值；RULE-5 **PASS-WITH-COMMENTS** 0 P1/0 P2/4 P3 全落回；ADD 四阶段 PASS；feat `b62eac9` 推送，CI run `48300359670` **六 job 全绿**；验收定稿 86/86，见 CHECKLIST §10/§11）。
 
 ---
 

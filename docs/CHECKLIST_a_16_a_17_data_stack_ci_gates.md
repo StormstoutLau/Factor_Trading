@@ -2,7 +2,7 @@
 
 > **批次**：A-16 + A-17（P3×2 合批；终审整改顺序的「P3 数据与门禁组」）
 > **日期**：2026-12-09
-> **状态**：**Step 7-9 完成**（清单创建 + Step 8 一致性复审 PASS + Step 9 TDD 落码：S1 红 **18 failed / 0 passed** → S2 绿 **18 passed**；S4 门禁 **G1-G8 全达标**；未提交；可进 Step 10）。
+> **状态**：**Step 1-10 完成，批次关闭**（Step 8 一致性复审 PASS + Step 9 TDD：S1 红 **18 failed / 0 passed** → S2 绿 **18 passed**；S4 门禁 **G1-G8 全达标**；Step 10 独立重跑 G1-G8 同值 + RULE-5 **PASS-WITH-COMMENTS** 0 P1/0 P2/4 P3 全落回 + ADD 四阶段 PASS；feat `b62eac9` 推送，CI run `48300359670` **六 job 全绿**（quality 4m30s）；验收定稿 **86/86**，见 §10/§11）。
 > **上游**：[RESEARCH](RESEARCH_a_16_a_17_data_stack_ci_gates.md)（Step 2 复审 **PASS-WITH-COMMENTS** 0 P1/0 P2/4 P3 全落回，文献 4/4、锚点 15/15、探针重放与覆盖率复算逐值一致）/ [DESIGN](DESIGN_a_16_a_17_data_stack_ci_gates.md)（Step 4 复审 **PASS-WITH-COMMENTS** 0 P1/1 P2/4 P3 全落回，P2-1 锁版本 black 363 unchanged 实证消解）/ [IMPL](IMPL_a_16_a_17_data_stack_ci_gates.md)（Step 6 复审 **PASS-WITH-COMMENTS** 0 P1/0 P2/3 P3 全落回 + 运行时原型五场景实证 hfq 0.0 / raw -0.5）
 > **基线（`7f41c81`，2026-12-09）**：collect **1892**（Step 7 复跑 4.58s 同值）；全量 **1891 passed + 1 skipped**；mypy **169 files 0**；black **363**（锁 26.5.1 与本地 26.10.1 同值）；lint-imports **3 kept, 0 broken**；`uv lock --check` exit 0；覆盖率 TOTAL **90.34%**（12,283/13,596；core 89.55 / live 92.52 / services 92.74 / strategies 93.54）。
 > **目标终态**：collect **1910**（+18）；全量 **1909 passed + 1 skipped**；mypy **170 files 0**；black **365**；lint 3 kept；lock exit 0；coverage `--cov-fail-under=85` exit 0；本批 **18/18**；CI **6 job**（+quality）。
@@ -34,7 +34,7 @@
 - [x] **D7** A-17 quality job：3.11 单版本（无 matrix）依次跑 black + coverage，`--cov-fail-under=85` 恰出现 1 次，覆盖 core/live/services/strategies。**DoD**：T-A17-01/02/04/05/06 通过 + INV-A17-1。
 - [x] **D8** A-17 安装统一：test/arch 切 `uv sync --frozen --extra dev --extra services` + `uv run`，删除 pip cache；命令语义不变（测试/类型/依赖方向仅换启动器）。**DoD**：T-A17-03 通过 + INV-A17-4（YAML 解析 5 job OK）。
 - [x] **D9** A-17 零新增依赖：`pyproject.toml`/`uv.lock` 零 diff；`uv lock --check` exit 0。**DoD**：X4 机械核验 + G7（exit 0）。
-- [ ] **D10** 门禁 G1-G8 达目标读数；C8/C9 文档同步完成；CI 首跑 6 job（含 quality）。**DoD**：§5/§7 全勾（Step 9 实测 + Step 10 独立重跑 + docs 关闭提交）。
+- [x] **D10** 门禁 G1-G8 达目标读数；C8/C9 文档同步完成；CI 首跑 6 job（含 quality）。**DoD**：§5/§7 全勾（Step 9 实测 + Step 10 独立重跑同值 + docs 关闭提交）；CI run `48300359670` **六 job 全绿**（lock-check 8s / install-check 53s / quality 4m30s / arch-check 1m8s / test 3.12 3m57s / test 3.11 3m48s）。
 
 ---
 
@@ -55,7 +55,7 @@
 - [x] **C7b** 新增 `quality` job（hunk 2，插在 test 与 lock-check 之间）：3.11 单版本 + `MPLBACKEND: Agg` + `uv run black --check .` + coverage 命令含 `--cov-fail-under=85`。**DoR**：IMPL §3.7 hunk 2；**DoD**：T-A17-01/02/04（YAML 解析 jobs = test/quality/lock-check/arch-check/install-check）。
 - [x] **C7c** arch-check（hunk 3）切 uv sync + `uv run lint-imports`；`lock-check` 与 `install-check` **逐字保留**。**DoR**：IMPL §3.7 hunk 3 + 注；**DoD**：T-A17-03 + INV-A17-2 + X5。
 - [x] **C8** `CHANGELOG.md` 一条：A-16 适配器 + schema 1.5 + `data_provenance` + 默认 hfq/raw 可选/行业上限仍 unsupported；A-17 quality job + 阈值 85 + uv sync --frozen + lock/install 保留；门禁读数 + CHECKLIST 链接。**DoR**：IMPL §3.8；**DoD**：DOC1（`[Unreleased] → ### Changed` 首条已写入）。
-- [ ] **C9** `docs/PROGRESS.md`：§1.4.1 两行（定点编辑）+ §3.156 Step 7-10 台账 + 批次关闭。**DoR**：IMPL §3.8；**DoD**：DOC4（Step 9 台账已写入；批次关闭待 Step 10）。
+- [x] **C9** `docs/PROGRESS.md`：§1.4.1 两行（定点编辑）+ §3.156 Step 7-10 台账 + 批次关闭。**DoR**：IMPL §3.8；**DoD**：DOC4（§1.4.1 A-16/A-17 两行翻 done + §3.156 标题「Step 1-10 完成，批次关闭」+ Step 10 审查验收/批次关闭段已写入）。
 
 ---
 
@@ -126,8 +126,8 @@
 
 - [x] **DOC1** `CHANGELOG.md` 新增一条：A-16 适配器 + schema **1.5** + `data_provenance`（默认 hfq / raw 可选 / 行业上限 unsupported）；A-17 quality job（black + coverage 阈值 85）+ `uv sync --frozen` + lock-check/install-check 保留；门禁读数 + CHECKLIST 链接。**证据**：`[Unreleased] → ### Changed` 首条（2026-12-09，读数与 §5/§6 同值）。
 - [x] **DOC2** `docs/BACKTEST_ENGINE_UPGRADE_PLAN.md` L41 原位回写（C4）：调用方责任 + A-16 适配器回链，其余行不动。**证据**：单行 diff 实测（`git diff` 恰 1 行）。
-- [ ] **DOC3** 批次四文档状态收口：RESEARCH/DESIGN/IMPL 表头状态与下游链接、本 CHECKLIST 状态行，全部回写至 Step 9/10 实测。**证据**：四文件状态行 diff。
-- [ ] **DOC4** `docs/PROGRESS.md`：§1.4.1 A-16/A-17 两行翻 done（**定点编辑，禁 replace_all**）+ §3.156 Step 7-10 记录 + 批次关闭（feat 提交 + CI run 六 job 全绿）。**证据**：两行 done + §3.156 关闭段。
+- [x] **DOC3** 批次四文档状态收口：RESEARCH/DESIGN/IMPL 表头状态与下游链接、本 CHECKLIST 状态行，全部回写至 Step 10 批次关闭态。**证据**：四文件状态行 diff（docs 关闭提交）。
+- [x] **DOC4** `docs/PROGRESS.md`：§1.4.1 A-16/A-17 两行翻 done（**定点编辑，禁 replace_all**）+ §3.156 Step 7-10 记录 + 批次关闭（feat `b62eac9` + CI run `48300359670` 六 job 全绿）。**证据**：两行 done + §3.156 关闭段（已写入）。
 
 ---
 
@@ -220,4 +220,5 @@
 - **承接登记 13 条**：U-A16-1..2、U-A17-1..2（4，已裁决）+ O-A16-1..4 / O-A17-1..5（9）。
 - **占位 6 条**：S8-1 + ADD×4 + RULE-5。
 - **合计 99 条**；创建时已验收 **13**（DoR 9 + U 裁决 4），待 Step 8/9/10 **86**（其中验收项 71 + O 登记 9 + 占位 6）。
+- **Step 10 关闭定稿 86/86**：80 验收项全勾（DoR 9 + DoD 10 + C 16 + T 23 + G 8 + F 4 + DOC 4 + X 6）+ 占位 6 全勾（S8-1 + ADD×4 + RULE-5）；U/O 13 条登记收口（4 裁决 + 9 承接）。feat `b62eac9` 推送 + CI run `48300359670` 六 job 全绿，批次关闭。
 - **算术复核（Step 7 机械 grep + Step 9 增补）**：DoR 9 + DoD 10 + C 16 + T 23 + G 8 + F 4 + DOC 4 + X 6 = **80**；80 + U/O 13 + 占位 6 = **99**。初稿误记「C 17 / 合计 99」已按逐节实测计数订正（差一登记同 A-14 Step 10 复盘类型）；Step 9 新增 O-A17-5（+1）。

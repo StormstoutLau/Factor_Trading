@@ -2,9 +2,9 @@
 
 > **批次**：A-16 + A-17（P3×2 合批；终审整改顺序的「P3 数据与门禁组」）
 > **日期**：2026-12-09
-> **状态**：**Step 1-2 完成**（E3 23 条 + E2 探针 **19/19 OK / exit 0** + T1×4 + 覆盖率基线 **90.34%**；Step 2 独立复审 **PASS-WITH-COMMENTS** 0 P1/0 P2/4 P3 全落回——文献验证 4/4、锚点 15/15、探针重放与覆盖率复算逐值一致，见 §10）；未写业务代码、未提交；下游链已推进至 [CHECKLIST](CHECKLIST_a_16_a_17_data_stack_ci_gates.md)（Step 7 完成）。
+> **状态**：**Step 1-2 完成**（E3 23 条 + E2 探针 **19/19 OK / exit 0** + T1×4 + 覆盖率基线 **90.34%**；Step 2 独立复审 **PASS-WITH-COMMENTS** 0 P1/0 P2/4 P3 全落回——文献验证 4/4、锚点 15/15、探针重放与覆盖率复算逐值一致，见 §10）；**Step 10 批次关闭**（feat `b62eac9` 推送，CI run `48300359670` 六 job 全绿；下游链全收口，验收定稿 86/86）。
 > **上游**：[REVIEW §4 A-16/A-17](REVIEW_framework_audit_2026-12-04.md#L114-L115)（初版）、[复核 A-16/A-17](REVIEW_framework_audit_recheck_2026-12-04.md#L183-L197)（事实修正：两套栈 / 缺 black+覆盖率）、[终审 §6](REVIEW_framework_audit_2026-12-04.md#L222-L223)、PROGRESS §1.4.1 L274-L275（立项前 pending；依赖 A-04/A-03 均已 done）。
-> **下游**：[DESIGN](DESIGN_a_16_a_17_data_stack_ci_gates.md)（Step 3-4 完成：D-A16-1..6 / D-A17-1..6 + Step 4 复审 PASS-WITH-COMMENTS 全落回）→ [IMPL](IMPL_a_16_a_17_data_stack_ci_gates.md)（Step 5-6 完成 + Step 6 复审 PASS 全落回）→ [CHECKLIST](CHECKLIST_a_16_a_17_data_stack_ci_gates.md)（Step 7 已创建：98 条）。
+> **下游**：[DESIGN](DESIGN_a_16_a_17_data_stack_ci_gates.md)（Step 3-4 完成：D-A16-1..6 / D-A17-1..6 + Step 4 复审 PASS-WITH-COMMENTS 全落回）→ [IMPL](IMPL_a_16_a_17_data_stack_ci_gates.md)（Step 5-6 完成 + Step 6 复审 PASS 全落回）→ [CHECKLIST](CHECKLIST_a_16_a_17_data_stack_ci_gates.md)（Step 7-10 完成，批次关闭：99 条，验收定稿 86/86）。
 > **基线**：`7f41c81`（A-14+A-18+A-19 关闭提交，工作树干净）；collect **1892**；全量 **1891 passed + 1 skipped**（CI run `48238543556` 五 job 全绿）；mypy **169 files 0**；black **363**；lint-imports **3 kept, 0 broken**；`uv lock --check` exit 0。
 > **档案位**：T1（数据栈语义 + CI 门禁面；零交易/账目语义变更）。
 

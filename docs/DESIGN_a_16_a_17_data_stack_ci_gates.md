@@ -3,9 +3,9 @@
 > **批次**：A-16 + A-17（P3×2 合批；「P3 数据与门禁组」）
 > **日期**：2026-12-09
 > **上游**：[RESEARCH](RESEARCH_a_16_a_17_data_stack_ci_gates.md)（Step 1-2 完成；Step 2 独立复审 **PASS-WITH-COMMENTS** 0 P1/0 P2/4 P3 全落回，文献 4/4、锚点 15/15、探针重放与覆盖率复算逐值一致，见 RESEARCH §10）
-> **下游**：[IMPL](IMPL_a_16_a_17_data_stack_ci_gates.md)（Step 5-6 完成：C1-C9 + 18 例源码；Step 6 复审 PASS-WITH-COMMENTS 0 P1/0 P2/3 P3 全落回 + 原型五场景实证，可进 Step 7）→ [CHECKLIST](CHECKLIST_a_16_a_17_data_stack_ci_gates.md)（Step 7 已创建：80 验收项 + 12 登记 + 6 占位 = 98 条；DoR 9/9 已核）。
+> **下游**：[IMPL](IMPL_a_16_a_17_data_stack_ci_gates.md)（Step 5-6 完成：C1-C9 + 18 例源码；Step 6 复审 PASS-WITH-COMMENTS 0 P1/0 P2/3 P3 全落回 + 原型五场景实证，可进 Step 7）→ [CHECKLIST](CHECKLIST_a_16_a_17_data_stack_ci_gates.md)（Step 7-10 完成，批次关闭：80 验收项 + 13 登记 + 6 占位 = 99 条；验收定稿 86/86）。
 > **基线**：`7f41c81`（A-14+A-18+A-19 关闭提交，工作树干净）；collect **1892**；全量 **1891 passed + 1 skipped**（CI run `48238543556` 五 job 全绿；触发 commit `915d605`，`7f41c81` 为其后仅文档变更——RESEARCH §10 P3-3 注记）；mypy **169 files 0**；black **363**；lint-imports **3 kept, 0 broken**；`uv lock --check` exit 0；覆盖率 TOTAL **90.34%**（core 89.55 / live 92.52 / services 92.74 / strategies 93.54）。
-> **状态**：**Step 3-4 完成**（D-A16-1..6 / D-A17-1..6 定稿；Step 4 独立复审 **PASS-WITH-COMMENTS** 0 P1/1 P2/4 P3 全落回——P2-1 锁版本 black 实证同值、P3×4 修订，见 §9；承接 RESEARCH §10 P3-3/P3-4）；未写业务代码、未提交；下游链已推进至 CHECKLIST（Step 7 完成），可进 Step 8（Step 8 P3-2 回写）。
+> **状态**：**Step 3-4 完成**（D-A16-1..6 / D-A17-1..6 定稿；Step 4 独立复审 **PASS-WITH-COMMENTS** 0 P1/1 P2/4 P3 全落回——P2-1 锁版本 black 实证同值、P3×4 修订，见 §9；承接 RESEARCH §10 P3-3/P3-4）；**Step 10 批次关闭**（feat `b62eac9` 推送，CI run `48300359670` 六 job 全绿；下游链 RESEARCH→DESIGN→IMPL→CHECKLIST 全收口，验收定稿 86/86）。
 
 ---
 
