@@ -753,6 +753,9 @@ class RebalanceCalendar:
 | 月度收益热图 | `generate_monthly_returns_heatmap()` | `monthly_returns_heatmap.png` |
 | 文本报告 | `_generate_text_report()` | `performance_report.txt` |
 | CSV报告 | `_generate_csv_report()` | `performance_metrics.csv` |
+| 研究内参水印 | `core.validation.build_research_watermark()`（A-13） | txt 首部 banner + csv 表头后首数据行 + `report_data["research_watermark"]` |
+
+> **研究内参水印（A-13）**：缺基准实现或缺多重检验校正时（能力常量派生），上述产物**强制**带水印且不可按调用关闭；`validation_declaration`（10 键）不变，机器可读声明见 `results.additional_info`。
 
 #### 便捷函数
 

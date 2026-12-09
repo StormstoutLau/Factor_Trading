@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Mapping, Optional
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -21,6 +21,7 @@ import seaborn as sns
 
 from core.metrics import DEFAULT_RISK_FREE_RATE, compute_metrics
 from core.tracker import PortfolioSnapshot
+from core.validation import build_research_watermark
 
 logger = logging.getLogger(__name__)
 
@@ -342,6 +343,9 @@ class PerformanceAnalyzer:
         # 计算性能指标
         metrics = self.calculate_performance_metrics()
 
+        # 研究内参水印（A-13）：由能力常量派生，所有调用方强制生效（D-A13-5）
+        watermark = build_research_watermark()
+
         # 生成图表
         performance_chart_path = output_dir / "performance_chart.png"
         self.generate_performance_chart(performance_chart_path)
@@ -351,11 +355,11 @@ class PerformanceAnalyzer:
 
         # 生成文本报告
         report_path = output_dir / "performance_report.txt"
-        self._generate_text_report(metrics, report_path)
+        self._generate_text_report(metrics, report_path, watermark)
 
         # 生成CSV报告
         csv_report_path = output_dir / "performance_metrics.csv"
-        self._generate_csv_report(metrics, csv_report_path)
+        self._generate_csv_report(metrics, csv_report_path, watermark)
 
         report_data = {
             "metrics": metrics,
@@ -364,19 +368,32 @@ class PerformanceAnalyzer:
                 "monthly_heatmap": monthly_heatmap_path,
             },
             "reports": {"text_report": report_path, "csv_report": csv_report_path},
+            "research_watermark": watermark,
         }
 
         logger.info(f"完整报告已生成到: {output_dir}")
         return report_data
 
-    def _generate_text_report(self, metrics: dict[str, Any], output_path: Path):
+    def _generate_text_report(
+        self,
+        metrics: dict[str, Any],
+        output_path: Path,
+        watermark: Optional[Mapping[str, Any]] = None,
+    ):
         """生成文本报告
 
         Args:
             metrics: 性能指标
             output_path: 输出路径
+            watermark: 研究内参水印（A-13；``required`` 为真时写首部 banner）
         """
         with open(output_path, "w", encoding="utf-8") as f:
+            if watermark and watermark.get("required"):
+                f.write("=" * 60 + "\n")
+                f.write(f"[研究内参] {watermark['text']}\n")
+                f.write("原因：" + "；".join(watermark["reasons_text"]) + "\n")
+                f.write("详见 results.additional_info.validation_declaration\n")
+                f.write("=" * 60 + "\n\n")
             f.write("回测性能报告\n")
             f.write("=" * 50 + "\n\n")
 
@@ -417,15 +434,25 @@ class PerformanceAnalyzer:
             f.write(f"换手率: {metrics.get('turnover_rate', 0):.2%}\n")
             f.write(f"平均交易成本: {metrics.get('avg_trade_cost', 0):.2f}\n")
 
-    def _generate_csv_report(self, metrics: dict[str, Any], output_path: Path):
+    def _generate_csv_report(
+        self,
+        metrics: dict[str, Any],
+        output_path: Path,
+        watermark: Optional[Mapping[str, Any]] = None,
+    ):
         """生成CSV报告
 
         Args:
             metrics: 性能指标
             output_path: 输出路径
+            watermark: 研究内参水印（A-13；``required`` 为真时写表头后首数据行）
         """
         # 准备CSV数据
         csv_data = []
+
+        # 研究内参水印（A-13）：表头后第一数据行（D-A13-8）
+        if watermark and watermark.get("required"):
+            csv_data.append(["研究内参（不可对外发布）", "", "；".join(watermark["reasons_text"])])
 
         # 收益指标
         csv_data.append(["收益指标", "", ""])

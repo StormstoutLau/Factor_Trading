@@ -76,7 +76,7 @@ from core.rebalance import build_trigger
 from core.risk_manager import MarkToMarketPolicy
 from core.risk_overlay import apply_overlay
 from core.tracker import PositionTracker
-from core.validation import build_validation_declaration
+from core.validation import build_research_watermark, build_validation_declaration
 from filter.limit_rules import RULESET_VERSION, unknown_board_count
 from filter.universe_filter_clean import UniverseFilter, UniverseFilterConfig
 
@@ -2381,6 +2381,9 @@ class BacktestEngineV2:
             execution_timing=execution_timing,
             benchmark_configured=self.cfg.benchmark is not None,
         )
+
+        # 研究内参水印（A-13）：能力常量派生；独立调用而非读 report_data（D-A13-6 mock 兼容）
+        additional_info["research_watermark"] = build_research_watermark()
 
         # 指标口径声明（P-011 D5 / DESIGN §5.4）：rf 用运行时值覆盖默认
         additional_info["metrics_method"] = {

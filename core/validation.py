@@ -18,13 +18,29 @@ MULTIPLE_TESTING_SUPPORTED = False
 BENCHMARK_SUPPORTED = False  # BacktestConfig.benchmark 仅为占位
 WALK_FORWARD_AVAILABLE = True
 
+# 已知限制文案（A-13）：KNOWN_LIMITATIONS 与水印原因共用同一真值源，
+# 避免两条文案在声明与水印之间漂移（DESIGN D-A13-2 / Step 4 P2-1）
+_LIMITATION_NO_MULTI_TESTING = "未做多重检验校正（无 trials 登记）"
+_LIMITATION_NO_PIT = "数据层无 point-in-time 版本轴"
+_LIMITATION_NO_BENCHMARK = "基准指数未实现（benchmark 为占位字段）"
+_LIMITATION_V2_LOT_BUFFER = "V2 目标持仓为整数股且含 0.985 现金缓冲系数"
+_LIMITATION_V3_FILTER = "V3 为筛选器定位：同日收盘成交、无风控/待执行队列"
+
 KNOWN_LIMITATIONS = [
-    "未做多重检验校正（无 trials 登记）",
-    "数据层无 point-in-time 版本轴",
-    "基准指数未实现（benchmark 为占位字段）",
-    "V2 目标持仓为整数股且含 0.985 现金缓冲系数",
-    "V3 为筛选器定位：同日收盘成交、无风控/待执行队列",
+    _LIMITATION_NO_MULTI_TESTING,
+    _LIMITATION_NO_PIT,
+    _LIMITATION_NO_BENCHMARK,
+    _LIMITATION_V2_LOT_BUFFER,
+    _LIMITATION_V3_FILTER,
 ]
+
+# 研究内参水印（A-13）：缺基准实现或缺多重检验校正时，报告产物强制带水印
+RESEARCH_WATERMARK_TEXT = "研究内参，仅供内部研究，不可对外发布"
+
+_WATERMARK_REASON_TEXT: dict[str, str] = {
+    "benchmark_unsupported": _LIMITATION_NO_BENCHMARK,
+    "multiple_testing_unsupported": _LIMITATION_NO_MULTI_TESTING,
+}
 
 
 def build_validation_declaration(
@@ -67,4 +83,31 @@ def build_validation_declaration(
         "sharpe_method": SHARPE_METHOD,
         "execution_timing": execution_timing,
         "known_limitations": list(KNOWN_LIMITATIONS),
+    }
+
+
+def requires_research_watermark() -> bool:
+    """缺基准实现或缺多重检验校正时，报告必须带「研究内参」水印。"""
+    return not (BENCHMARK_SUPPORTED and MULTIPLE_TESTING_SUPPORTED)
+
+
+def build_research_watermark() -> dict[str, Any]:
+    """构造结构化水印（报告产物与 ``additional_info`` 共用）。
+
+    条件由能力常量派生：``BENCHMARK_SUPPORTED`` 与 ``MULTIPLE_TESTING_SUPPORTED``
+    同时为 True 时水印自动消失，调用点无需改动。
+
+    Returns:
+        键集固定 4 键：``required`` / ``text`` / ``reasons`` / ``reasons_text``。
+    """
+    reasons: list[str] = []
+    if not BENCHMARK_SUPPORTED:
+        reasons.append("benchmark_unsupported")
+    if not MULTIPLE_TESTING_SUPPORTED:
+        reasons.append("multiple_testing_unsupported")
+    return {
+        "required": requires_research_watermark(),
+        "text": RESEARCH_WATERMARK_TEXT if reasons else None,
+        "reasons": reasons,
+        "reasons_text": [_WATERMARK_REASON_TEXT[reason] for reason in reasons],
     }
