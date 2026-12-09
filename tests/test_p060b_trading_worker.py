@@ -93,7 +93,7 @@ def test_p060b_b10a_with_market_thread_wiring(monkeypatch):
         embedded_calls.append(stop_event)
 
     monkeypatch.setattr(tw, "install_stop_handlers", lambda event: None)
-    monkeypatch.setattr(tw, "_build_gate", lambda event_log: object())
+    monkeypatch.setattr(tw, "_build_gate", lambda event_log, **kwargs: object())
     monkeypatch.setattr(
         tw,
         "assemble",

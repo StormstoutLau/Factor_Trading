@@ -142,6 +142,8 @@ def main(argv=None) -> None:  # pragma: no cover - 进程入口
     """独立进程默认 = 信号 + serve；``--once`` 单帧；``--embedded`` 交给 run_embedded。"""
     import threading
 
+    from services.config import LoopSettings
+
     args = _parse_args(argv)
     if args.redis_url:
         os.environ["P054_REDIS_URL"] = args.redis_url
@@ -149,10 +151,11 @@ def main(argv=None) -> None:  # pragma: no cover - 进程入口
         os.environ["P054_MARKET_SYMBOLS"] = args.symbols
     if args.hz is not None:
         os.environ["P054_MARKET_TICK_HZ"] = str(args.hz)
+    settings = LoopSettings.from_env()
     if args.embedded:
-        run_embedded(None)
+        run_embedded(None, settings=settings)
         return
-    gateway, hz, bus = _build_from_env()
+    gateway, hz, bus = _build_from_env(settings=settings)
     if args.once:
         gateway.run_once()
         return
@@ -165,6 +168,7 @@ def main(argv=None) -> None:  # pragma: no cover - 进程入口
         gateway=gateway,
         hz=hz,
         bus=bus,
+        heartbeat_key=settings.market_heartbeat_key,
         heartbeat_ttl=int(os.environ.get("P054_MARKET_HEARTBEAT_TTL_SECONDS", "10")),
     )
 
@@ -182,6 +186,9 @@ def run_embedded(
             gateway=gateway,
             hz=hz,
             bus=bus,
+            heartbeat_key=(
+                settings.market_heartbeat_key if settings is not None else "p054:market:heartbeat"
+            ),
             heartbeat_ttl=int(os.environ.get("P054_MARKET_HEARTBEAT_TTL_SECONDS", "10")),
             health=health,
         )
@@ -196,6 +203,9 @@ def run_embedded(
         gateway=gateway,
         hz=hz,
         bus=bus,
+        heartbeat_key=(
+            settings.market_heartbeat_key if settings is not None else "p054:market:heartbeat"
+        ),
         heartbeat_ttl=int(os.environ.get("P054_MARKET_HEARTBEAT_TTL_SECONDS", "10")),
         health=health,
     )

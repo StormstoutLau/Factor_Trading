@@ -105,6 +105,7 @@ class ConsumerLoop:
         consumer: str = "trading-1",
         stream: str = "p054:orders",
         autoclaim_idle_ms: int = 60_000,
+        heartbeat_key: str = "p054:consumer:heartbeat",
         metrics=None,
         clock=time.time,
         health: ThreadHealth | None = None,
@@ -116,6 +117,7 @@ class ConsumerLoop:
         self._consumer = consumer
         self._stream = stream
         self._autoclaim_idle_ms = autoclaim_idle_ms
+        self._heartbeat_key = heartbeat_key
         self._metrics = metrics
         self._clock = clock
         self._health = health
@@ -154,12 +156,13 @@ class ConsumerLoop:
         *,
         count: int = 100,
         autoclaim_every: float = 30.0,
-        heartbeat_key: str = "p054:consumer:heartbeat",
+        heartbeat_key: str | None = None,
         heartbeat_ttl: int = 10,
         poll_interval: float = 0.2,
         sleep=time.sleep,
     ) -> None:
         """常驻消费：存活即扇出（G1）；异常不退出（消费者死掉 = 永久不扇出）。"""
+        resolved_heartbeat = self._heartbeat_key if heartbeat_key is None else heartbeat_key
         guard = LoopGuard("consumer", self._health, backoff=self._backoff)
         last_autoclaim = time.monotonic()
         while not (stop_event.is_set() if stop_event is not None else self.stop):
@@ -170,7 +173,9 @@ class ConsumerLoop:
                     last_autoclaim = time.monotonic()
                 if self._bus is not None:
                     pending = self._bus.stream_pending(self._consumer)
-                    self._bus.set_key(heartbeat_key, f"{int(time.time())}:{pending}", heartbeat_ttl)
+                    self._bus.set_key(
+                        resolved_heartbeat, f"{int(time.time())}:{pending}", heartbeat_ttl
+                    )
             except Exception as exc:  # 不退出：退避后重试
                 delay = guard.record_error(exc)
                 (stop_event.wait(delay) if stop_event is not None else sleep(delay))

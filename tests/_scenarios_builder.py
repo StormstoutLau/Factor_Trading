@@ -116,7 +116,6 @@ def build_config(spec: ScenarioSpec, root: Path) -> BacktestConfig:
         initial_capital=DEFAULT_CAPITAL,
         enable_pending_orders=True,
         enable_fallback=False,
-        enable_parallel=False,
         enable_cache=False,
         write_manifest=False,
         day_error_mode="raise",

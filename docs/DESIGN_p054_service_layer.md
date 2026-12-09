@@ -441,6 +441,10 @@ class ServiceSettings(BaseModel):
 
     redis_url: str = "redis://127.0.0.1:6379/0"
     sqlite_path: Path
+    event_log_path: Path = Path("events.jsonl")  # A-18
+    orders_csv_path: Path = Path("orders.csv")  # A-18（旧 P054_ORDER_CSV 为 fallback）
+    safety_state_path: Path = Path("safety_state.json")  # A-18
+    namespace: str = "p054"  # A-19：键前缀根（派生六 legacy 键与四属性）
     api_key: SecretStr
     admin_api_key: SecretStr | None = None
     cors_origins: tuple[str, ...] = ()
@@ -479,6 +483,8 @@ class ServiceSettings(BaseModel):
     tls_require_client_cert: bool = False
     allow_plaintext_loopback: bool = False
 ```
+
+**A-18/A-19 增量（2026-12-09 落码）**：上述四字段实际定义于 `LoopSettings`（`ServiceSettings` 继承）。A-18 三 Path 字段默认逐字（CWD 相对），`from_env` 另接受旧 `P054_ORDER_CSV` 作 `orders_csv_path` fallback（新 env > 旧 env > 默认，空串视为未设）。A-19 `namespace != "p054"` 时由 `model_validator(mode="before")` 对**未显式传入**的六个 legacy 键派生前缀（显式覆盖优先；`namespace="p054"` 全键逐字不变；非法值启动 `ValidationError`）；`ticket_prefix` 与三类心跳键为派生属性。详见 [DESIGN_a_14_a_18_a_19 §3](DESIGN_a_14_a_18_a_19_config_and_namespace.md)。
 
 **校验**（`model_validator`）：
 

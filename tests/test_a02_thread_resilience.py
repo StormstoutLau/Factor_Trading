@@ -490,7 +490,7 @@ def test_ta02_11_shutdown_returns_stuck_and_main_exits_nonzero(monkeypatch):
         lambda argv=None: SimpleNamespace(bus="fake", with_market=False, once=True),
     )
     monkeypatch.setattr(tw, "install_stop_handlers", lambda event: None)
-    monkeypatch.setattr(tw, "_build_gate", lambda event_log: object())
+    monkeypatch.setattr(tw, "_build_gate", lambda event_log, **kwargs: object())
     monkeypatch.setattr(
         tw,
         "assemble",

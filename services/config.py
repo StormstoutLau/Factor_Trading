@@ -3,10 +3,23 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
-from typing import Literal, Self
+from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, SecretStr, field_validator, model_validator
+
+_NAMESPACE_PATTERN = re.compile(r"[A-Za-z0-9_-]+(?::[A-Za-z0-9_-]+)*")
+
+# A-19：namespace 派生仅作用于「未显式传入」的 legacy 键（显式覆盖优先，INV-3）
+_LEGACY_KEY_DEFAULTS = {
+    "threads_snapshot_key": "p054:threads:trading",
+    "orders_stream_key": "p054:orders",
+    "orders_channel": "p054:orders:events",
+    "market_channel": "p054:market",
+    "admin_channel": "p054:admin",
+    "consumer_group": "p054-relay",
+}
 
 
 class LoopSettings(BaseModel):
@@ -20,6 +33,10 @@ class LoopSettings(BaseModel):
 
     redis_url: str = "redis://127.0.0.1:6379/0"
     sqlite_path: Path = Path("live_ledger.db")
+    event_log_path: Path = Path("events.jsonl")
+    orders_csv_path: Path = Path("orders.csv")
+    safety_state_path: Path = Path("safety_state.json")
+    namespace: str = "p054"  # A-19：键前缀根，冒号分段（env/deploy），非 p054 时派生 legacy 键
 
     heartbeat_interval_seconds: float = 1.0
     heartbeat_ttl_seconds: int = 10
@@ -44,6 +61,31 @@ class LoopSettings(BaseModel):
     market_tick_hz: float = 2.0
     market_symbols: tuple[str, ...] = ()
 
+    @field_validator("namespace")
+    @classmethod
+    def _validate_namespace(cls, value: str) -> str:
+        if not _NAMESPACE_PATTERN.fullmatch(value):
+            raise ValueError("namespace must be colon-separated tokens of [A-Za-z0-9_-]")
+        return value
+
+    @model_validator(mode="before")
+    @classmethod
+    def _apply_namespace(cls, data: Any) -> Any:
+        # Step 6 P1-1 实测更正：pydantic 2.13.4 下 mode="after" 返回新实例不生效，
+        # 改为 before 在输入 dict 上派生（键未显式传入才注入，显式传入优先）。
+        if not isinstance(data, dict):
+            return data
+        namespace = data.get("namespace", "p054")
+        # None/非 str 交由 field_validator 报 ValidationError（Step 6 P3-d）
+        if not isinstance(namespace, str) or namespace == "p054":
+            return data
+        updates = {
+            field: namespace + legacy[len("p054") :]
+            for field, legacy in _LEGACY_KEY_DEFAULTS.items()
+            if field not in data
+        }
+        return {**updates, **data}
+
     @classmethod
     def from_env(cls, prefix: str = "P054_") -> Self:
         data: dict[str, object] = {}
@@ -56,7 +98,27 @@ class LoopSettings(BaseModel):
                 data[field] = tuple(x.strip() for x in raw.split(",") if x.strip())
             else:
                 data[field] = raw
+        if "orders_csv_path" not in data:
+            legacy = os.environ.get(prefix + "ORDER_CSV", "")
+            if legacy:
+                data["orders_csv_path"] = legacy
         return cls(**data)  # type: ignore[arg-type]
+
+    @property
+    def ticket_prefix(self) -> str:
+        return f"{self.namespace}:ticket:"
+
+    @property
+    def trading_heartbeat_key(self) -> str:
+        return f"{self.namespace}:trading:heartbeat"
+
+    @property
+    def consumer_heartbeat_key(self) -> str:
+        return f"{self.namespace}:consumer:heartbeat"
+
+    @property
+    def market_heartbeat_key(self) -> str:
+        return f"{self.namespace}:market:heartbeat"
 
 
 class ServiceSettings(LoopSettings):

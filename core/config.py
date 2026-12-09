@@ -505,11 +505,8 @@ class BacktestConfig:
     end_date: str | None = None  # 回测结束日
     benchmark: str | None = None  # 基准指数（暂留接口）
 
-    # 性能优化配置
-    enable_parallel: bool = True  # 启用并行计算
-    max_workers: int = 4  # 最大工作线程数
+    # 性能优化配置（A-14：仅保留有消费点的缓存开关；enable_parallel/max_workers/cache_size_mb 已删除）
     enable_cache: bool = True  # 启用数据缓存
-    cache_size_mb: int = 1000  # 缓存大小限制（MB）
 
     # 日志和调试配置
     log_level: str = "INFO"  # 日志级别

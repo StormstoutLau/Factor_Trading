@@ -114,8 +114,12 @@ def build_heartbeat_reader(settings) -> Callable[[], dict[str, object]]:
     def read() -> dict[str, object]:
         required = bool(getattr(settings, "threads_snapshot_required", False))
         try:
-            trading_raw = bus.get_key("p054:trading:heartbeat")
-            consumer_raw = bus.get_key("p054:consumer:heartbeat")
+            trading_raw = bus.get_key(
+                getattr(settings, "trading_heartbeat_key", "p054:trading:heartbeat")
+            )
+            consumer_raw = bus.get_key(
+                getattr(settings, "consumer_heartbeat_key", "p054:consumer:heartbeat")
+            )
             snapshot_key = getattr(settings, "threads_snapshot_key", "p054:threads:trading")
             snapshot_raw = bus.get_key(snapshot_key)
         except Exception:  # Redis GET 异常 → 全 stale，readiness 503，不向探针抛 500
@@ -158,7 +162,10 @@ def main() -> None:  # pragma: no cover - 进程入口
     settings = ServiceSettings.from_env()
     store = SqliteLedgerStore(settings.sqlite_path, read_only=True)
     publisher = SyncRedisBus(settings.redis_url)
-    tickets = RedisTicketStore(redis.Redis.from_url(settings.redis_url, decode_responses=True))
+    tickets = RedisTicketStore(
+        redis.Redis.from_url(settings.redis_url, decode_responses=True),
+        prefix=settings.ticket_prefix,
+    )
     heartbeat_reader = build_heartbeat_reader(settings)
     orders_hub = ConnectionHub(
         orders_max=settings.ws_orders_queue_max,

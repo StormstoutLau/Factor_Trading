@@ -78,6 +78,9 @@ def assemble(
         consumer=settings.consumer_name if settings is not None else "trading-1",
         stream=settings.orders_stream_key if settings is not None else "p054:orders",
         autoclaim_idle_ms=settings.autoclaim_idle_ms if settings is not None else 60_000,
+        heartbeat_key=(
+            settings.consumer_heartbeat_key if settings is not None else "p054:consumer:heartbeat"
+        ),
         metrics=metrics,
         health=health,
     )
@@ -238,15 +241,15 @@ def main(argv=None) -> None:  # pragma: no cover - 进程入口（env 直读，�
 
     settings = LoopSettings.from_env()
     store = SqliteLedgerStore(str(settings.sqlite_path))
-    event_log = EventLog(log_path="events.jsonl")
+    event_log = EventLog(log_path=settings.event_log_path)
     adapter = TerminalChannelAdapter(
-        os.environ.get("P054_ORDER_CSV", "orders.csv"),
+        settings.orders_csv_path,
         event_log=event_log,
         ts_provider=time.time,
     )
     gateway = TradingGateway(
         adapter=adapter,
-        gate=_build_gate(event_log),
+        gate=_build_gate(event_log, settings=settings),
         ledger=Ledger(store=store, initial_cash=100_000.0),
         store=store,
         event_log=event_log,
@@ -277,6 +280,7 @@ def main(argv=None) -> None:  # pragma: no cover - 进程入口（env 直读，�
         value_provider=lambda: f"{int(time.time())}:{components.relay.last_unsent}",
         health=health,
         snapshot_key=settings.threads_snapshot_key,
+        heartbeat_key=settings.trading_heartbeat_key,
     )
     threads = start_threads(components, stop_event=stop_event, heartbeat=heartbeat)
     if args.with_market:
@@ -320,7 +324,7 @@ def main(argv=None) -> None:  # pragma: no cover - 进程入口（env 直读，�
         raise SystemExit(1)
 
 
-def _build_gate(event_log):  # pragma: no cover - 进程装配辅助
+def _build_gate(event_log, *, settings: LoopSettings):  # pragma: no cover - 进程装配辅助
     from core.circuit_breaker import CircuitConfig
     from core.compliance import RateLimitConfig
     from core.guard_pipeline import GuardPipeline
@@ -330,7 +334,7 @@ def _build_gate(event_log):  # pragma: no cover - 进程装配辅助
 
     return SafetyGate(
         event_log=event_log,
-        store=SafetyStateStore(Path("safety_state.json")),
+        store=SafetyStateStore(settings.safety_state_path),
         rate_config=RateLimitConfig(max_per_second=0, max_per_day=0),
         circuit_config=CircuitConfig(),
         fault_policy=default_fault_policy(),
@@ -348,6 +352,7 @@ class Heartbeat:
         value_provider=None,
         health: ThreadHealth | None = None,
         snapshot_key: str = "p054:threads:trading",
+        heartbeat_key: str = "p054:trading:heartbeat",
     ) -> None:
         self._bus = bus
         self._interval = interval
@@ -355,9 +360,12 @@ class Heartbeat:
         self._value_provider = value_provider
         self._health = health
         self._snapshot_key = snapshot_key
+        self._heartbeat_key = heartbeat_key
         self._stop = threading.Event()
 
-    def beat_once(self, *, key: str = "p054:trading:heartbeat", value: str | None = None) -> None:
+    def beat_once(self, *, key: str | None = None, value: str | None = None) -> None:
+        if key is None:
+            key = self._heartbeat_key
         if value is None:
             value = (
                 self._value_provider()
