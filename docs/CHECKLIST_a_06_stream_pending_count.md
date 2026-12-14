@@ -1,7 +1,7 @@
 # CHECKLIST — A-06：`stream_pending` 精确计数 + 积压阈值告警（Step 7-10）
 
 > **批次**：A-06（P3；审计整改 A-01..A-23 最后一项）｜**创建**：2026-12-13
-> **状态**：**Step 9 完成**（清单创建：**65 项**＝验收 54（D8+C7+INV8+T10+G8+T-R5+R4+DOC4）+ 未决 5 + 观察 6；Step 8 机械校验：标识符 F12/D8/INV8/T10/C7/G8/T-R5 全等 + collect 1920 + **golden 实测 25** 推翻 Step 6 静态推算 22 + old_string 2/2 唯一命中 + §3.158 无占用；Step 9 实测：S1 **8 failed + 2 passed** → S2 **10 passed** → 全量 **1929 passed + 1 skipped** → G1 **1930** / G4 **170 files 0** / G5 **367 unchanged** / G6 **3 kept** / G7 **EXIT=0**；D8 仅差 CI 六 job，DOC4 仅差 A-06 行翻 done + §3.158，均留 Step 10）。
+> **状态**：**Step 10 完成，批次关闭**（清单创建：**66 项**＝验收 54（D8+C7+INV8+T10+G8+T-R5+R4+DOC4）+ 未决 5 + 观察 7（O-7 = Step 10 ADD 审计 3-1 登记即闭合）；Step 9 实测：S1 **8 failed + 2 passed** → S2 **10 passed** → 全量 **1929 passed + 1 skipped** → G1-G8 达标；Step 10：门禁独立重跑全同值 + RULE-5 复审 0 P1/0 P2/2 P3 落回 + ADD 四阶段 0 P1/0 P2/6 P3（O-A06-7 登记）+ **feat `48eb0e6`** + **CI run `49324080518` 六 job 全绿**；验收统计 **65/66**（唯一开放 O-3 无 Redis 缺口声明））。
 > **上游**：[DESIGN §2 D-A06-1..8 / §5 INV×8 / §6 T×10 / §7 R×4](DESIGN_a_06_stream_pending_count.md)｜[IMPL §1 C-A06-1..7 / §2 S0-S4 / §7 T-R / §8 G1-G8](IMPL_a_06_stream_pending_count.md)｜[RESEARCH §3-§7 + §10.1](RESEARCH_a_06_stream_pending_count.md)
 > **基线**：`beb7564`；collect **1920** / 全量 **1919 passed + 1 skipped** / mypy **170 files 0** / black **366** / lint **3 kept, 0 broken** / lock exit 0 / coverage **90.35%**。
 > **禁止**：任何 ✅ 必须有 Step 9 或 Step 10 的实测读数（命令 + 输出）背书；无证据一律留 `[ ]`。
@@ -19,7 +19,7 @@
 | **D5** | DESIGN Step 4 反方复审 PASS 且 2 P2 + 7 P3 落回 | D3 | §11 复审记录 + 两点维持一点修订 | [x] |
 | **D6** | IMPL 含§接口/§回退点/低效排除表 | D5 | §3 四文件源码块 + §4 R-A06-1..4 + §6 八条 | [x] |
 | **D7** | IMPL Step 6 复审 PASS 且 2 P2 + 4 P3 落回 | D6 | §11 复审记录（红态订正 8+2 / golden 实跑定数） | [x] |
-| **D8** | 门禁 G1-G8 达目标读数；DOC1-DOC2 同步；CI 六 job 全绿 | S4 | §4 全 ✅ + CHANGELOG/CODE_WIKI + CI run 记录 | [ ] |
+| **D8** | 门禁 G1-G8 达目标读数；DOC1-DOC2 同步；CI 六 job 全绿 | S4 | §4 全 ✅ + CHANGELOG/CODE_WIKI + CI run 记录 | [x] §5 G1-G8 全达标 + Step 10 独立重跑全同值 + DOC1/DOC2 落文 + **CI run `49324080518` 六 job 全绿**（quality 6m21s / test 3.11 5m19s / test 3.12 4m9s / lock-check 8s / arch-check 12s / install-check 56s） |
 
 ## §2 代码变更验收（C，逐文件）
 
@@ -103,7 +103,7 @@
 | **DOC1** | `CHANGELOG.md` 记 A-06 | S4 | `### Changed` 首条含读数（collect 1920→1930 / 10 例 / 1929+1 / 170 / black / 覆盖率） | [x] `### Changed` 首条已落（collect 1920→1930 / S1 8+2 → S2 10 / 1929+1 / mypy 170·0 / black 367 / coverage 90.36%） |
 | **DOC2** | `docs/CODE_WIKI.md` 报告产物/服务章节 | S4 | `stream_pending` 语义与阈值告警说明落文 | [x] 新增 **§2.4 服务层总线与积压观测**（`XINFO CONSUMERS` 语义 / `pending_warn_threshold` / 去抖两事件 / O-A06-1 缺口） |
 | **DOC3** | 四文档状态收口 | S4 | RESEARCH/DESIGN/IMPL/CHECKLIST 表头与下游链接一致 | [x] 四表头均已改写：RESEARCH「已进 Step 3-9」/ DESIGN「Step 9 已实现并过门禁」/ IMPL「Step 9 已实测」/ 本清单「Step 9 完成」 |
-| **DOC4** | `PROGRESS.md`：§1.4.1 A-06 行翻 done（**定点编辑，禁 replace_all**）+ §3.158 Step 7-10 台账 + §9 两处台账订正 + 批次关闭 | S4 | done 行 + §3.158 + L245/L237 订正 + 关闭行 | [ ] |
+| **DOC4** | `PROGRESS.md`：§1.4.1 A-06 行翻 done（**定点编辑，禁 replace_all**）+ §3.158 Step 7-10 台账 + §9 两处台账订正 + 批次关闭 | S4 | done 行 + §3.158 + L245/L237 订正 + 关闭行 | [x] A-06 行翻 done（含 feat `48eb0e6` + CI run `49324080518`）+ §3.158 七段台账 + L245 总行 / L237 U-VR-1 订正（Step 9 已落）+ 批次关闭行 |
 
 ## §9 未决/观察项收口（U/O）
 
@@ -116,7 +116,7 @@
 | **U-A06-5** | 观测面补充 | 不做 → O-A06-1 | [x] |
 | **O-A06-1** | pending 未进 readiness/标签 | 登记，留后续 | [x] |
 | **O-A06-2** | 无告警 Counter | 登记，运维需要再加 | [x] |
-| **O-A06-3** | 行为面 P03-P13 未实测 | Step 9/10 有 Redis 时补跑；无则保留缺口声明 | [ ] |
+| **O-A06-3** | 行为面 P03-P13 未实测 | Step 9/10 有 Redis 时补跑；无则保留缺口声明 | [ ] 批次关闭保留：本机无 Redis（6379 timeout / Docker `com.docker.service` Stopped / fakeredis 未装），缺口声明随批登记（PROGRESS §3.158），有 Redis 环境时补跑 |
 | **O-A06-4** | `run_once` getattr 与 `run` 直调不一致 | 登记 | [x] |
 | **O-A06-5** | 阈值抖动迟滞未做 | 登记 | [x] |
 | **O-A06-6** | 台账订正 2 处 | DOC4 覆盖 | [x] Step 9 已落：PROGRESS L245 总行翻 done + L237 U-VR-1 注记（`core/lookahead.py` 已完成、原合并建议过期）；DOC4 剩余项随 Step 10 |
@@ -169,23 +169,24 @@
 | redis-py 8.x 真实签名 + XINFO 回调四表静态对照（E3 @`beb7564` 工作树） | D-A06-1/INV-A06-1 | ✅ `def xinfo_consumers(self, name, groupname)`（core.py L7339-7349）实参次序正确；RESP2 `parse_list_of_dicts`（L271）/ RESP3（L315/L469）全协议 `list[dict]`+str 键+int pending——fake 形状零差 |
 | RULE-5 独立 agent 只读复审（异构会话） | 全部 D/INV/C + 测试 10 例 | ✅ **PASS-WITH-COMMENTS 可提交**（0 P1/0 P2/**2 P3 落回**：P3-1 主张口径 9 M vs 6 M——多出 3 文档为 O-A06-6 声明台账动作、无代码面越界；P3-2 DESIGN 行号陈旧已订正落回）；8 项核查全 PASS；E4 声明：真实 Redis 行为面无法独立复现（O-A06-3） |
 | ADD 四阶段审计（独立 agent，Phase 0-4） | D-A06-1..8 / INV×8 / C×7 | ✅ **四阶段全 PASS**（0 P1/0 P2/**6 P3**：3-1 多 episode 重武装 → O-A06-7 登记；3-2/3-5/3-6 提示级登记；3-4 伪码形态差异真值表等价无需修复；3-3 DOC 登记面 → 后续批次纪律）；IMPL §3 源码块与实际文件逐字符一致（Phase 2）；逐 hunk 均有设计依据（Phase 3）；E4 盲区扫描 27 处命中 0 未登记消费点；E5（Redis 服务端错误文案同一性）仅进未覆盖清单 |
+| feat 提交 + CI 六 job（E1） | 提交面 | ✅ **feat `48eb0e6`**（14 files +1249/−6）推送 → **CI run `49324080518` 六 job 全绿**（quality 6m21s / test 3.11 5m19s / test 3.12 4m9s / lock-check 8s / arch-check 12s / install-check 56s） |
 
-**Step 10 审计结论**：0 P1 / 0 P2，可提交。遗留 O-A06-3（行为面无真实 Redis）+ O-A06-7（多 episode 测试绑定）随批登记。
+**Step 10 审计结论**：0 P1 / 0 P2，可提交。遗留 O-A06-3（行为面无真实 Redis）+ O-A06-7（多 episode 测试绑定）随批登记。**批次关闭（2026-12-14）**：feat `48eb0e6` + CI run `49324080518` 六 job 全绿，验收统计 **65/66**（唯一开放 = O-3 缺口声明；O-7 登记即闭合）。
 
 ## §11 统计
 
-| 类别 | 数量 | 已勾（Step 10 时点） | 待（提交/关闭） |
+| 类别 | 数量 | 已勾（关闭时点） | 开放 |
 |---|---|---|---|
-| 文档流程 D | 8 | 7（D1-D7） | 1（D8：仅差 CI 六 job） |
+| 文档流程 D | 8 | 8（D8 收口勾） | 0 |
 | 代码变更 C | 7 | 7 | 0 |
 | 不变式 INV | 8 | 8 | 0 |
 | 测试 T | 10 | 10 | 0 |
 | 门禁 G | 8 | 8 | 0 |
 | 回归 T-R | 5 | 5 | 0 |
 | 回退 R | 4 | 4（文档存在性） | 0 |
-| 文档 DOC | 4 | 3（DOC1/DOC2/DOC3） | 1（DOC4：A-06 行翻 done + §3.158 Step 10 段 + 关闭行） |
+| 文档 DOC | 4 | 4（DOC4 收口勾） | 0 |
 | 未决 U | 5 | 5（Step 3 已裁决） | 0 |
-| 观察 O | 7 | 6（O-1/2/4/5/6/7；O-7 = ADD 3-1 登记即闭合） | 1（O-3：无真实 Redis，Step 10 复核缺口声明） |
-| **合计** | **66** | **63** | **3** |
+| 观察 O | 7 | 6（O-1/2/4/5/6/7） | 1（O-3：无真实 Redis，缺口声明随批登记） |
+| **合计** | **66** | **65** | **1** |
 
-> 口径：R 类只验文档存在性（Step 7 勾）；U 类在 Step 3 已裁决、清单仅做留痕；O-3 依赖真实 Redis，无 Redis 时保留缺口声明；O-6 由 DOC4 覆盖；O-7 为 Step 10 ADD 审计新增登记（66 = 验收 54 + U 5 + O 7）。
+> 口径：R 类只验文档存在性（Step 7 勾）；U 类在 Step 3 已裁决、清单仅做留痕；O-3 依赖真实 Redis，批次关闭保留缺口声明；O-6 由 DOC4 覆盖；O-7 为 Step 10 ADD 审计新增登记（66 = 验收 54 + U 5 + O 7）。**验收定稿 65/66**（唯一开放 = O-3）。
