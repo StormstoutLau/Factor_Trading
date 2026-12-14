@@ -55,6 +55,7 @@ class LoopSettings(BaseModel):
     admin_channel: str = "p054:admin"
     consumer_group: str = "p054-relay"
     consumer_name: str = "trading-1"
+    consumer_pending_warn_threshold: int = 10_000  # A-06：积压告警阈值，<=0 关闭
     autoclaim_idle_ms: int = 60_000
 
     market_source: Literal["synthetic", "none"] = "synthetic"

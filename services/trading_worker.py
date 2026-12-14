@@ -78,6 +78,9 @@ def assemble(
         consumer=settings.consumer_name if settings is not None else "trading-1",
         stream=settings.orders_stream_key if settings is not None else "p054:orders",
         autoclaim_idle_ms=settings.autoclaim_idle_ms if settings is not None else 60_000,
+        pending_warn_threshold=(
+            settings.consumer_pending_warn_threshold if settings is not None else 10_000
+        ),
         heartbeat_key=(
             settings.consumer_heartbeat_key if settings is not None else "p054:consumer:heartbeat"
         ),

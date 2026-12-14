@@ -190,10 +190,16 @@ class SyncRedisBus:
         return self.stream_autoclaim(consumer, idle_ms=idle_ms, count=count)
 
     def stream_pending(self, consumer: str) -> int:
-        rows = self._client.xpending_range(
-            self._stream, self._group, min="-", max="+", count=10_000, consumername=consumer
-        )
-        return len(rows)
+        """该消费者 PEL 条数（精确、无上限）：XINFO CONSUMERS 的 pending 字段。
+
+        A-06：原 ``xpending_range(count=10_000)`` 在积压 >1 万时读数封顶失真；
+        改 O(1) 精确计数（Redis 5.0.0+）。未知/未创建消费者返回 0
+        （与 ``InMemoryBus`` 同语义；NOGROUP 语义与原实现一致）。
+        """
+        for item in self._client.xinfo_consumers(self._stream, self._group):
+            if item.get("name") == consumer:
+                return int(item.get("pending", 0))
+        return 0
 
     def set_key(self, key: str, value: str, ttl: int) -> None:
         self._client.set(key, value, ex=ttl)

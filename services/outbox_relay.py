@@ -106,6 +106,7 @@ class ConsumerLoop:
         stream: str = "p054:orders",
         autoclaim_idle_ms: int = 60_000,
         heartbeat_key: str = "p054:consumer:heartbeat",
+        pending_warn_threshold: int = 10_000,
         metrics=None,
         clock=time.time,
         health: ThreadHealth | None = None,
@@ -118,6 +119,8 @@ class ConsumerLoop:
         self._stream = stream
         self._autoclaim_idle_ms = autoclaim_idle_ms
         self._heartbeat_key = heartbeat_key
+        self._pending_warn_threshold = pending_warn_threshold
+        self._pending_high = False
         self._metrics = metrics
         self._clock = clock
         self._health = health
@@ -176,6 +179,7 @@ class ConsumerLoop:
                     self._bus.set_key(
                         resolved_heartbeat, f"{int(time.time())}:{pending}", heartbeat_ttl
                     )
+                    self._check_pending_alert(pending)
             except Exception as exc:  # 不退出：退避后重试
                 delay = guard.record_error(exc)
                 (stop_event.wait(delay) if stop_event is not None else sleep(delay))
@@ -183,6 +187,23 @@ class ConsumerLoop:
             guard.record_ok()
             if published == 0:
                 (stop_event.wait(poll_interval) if stop_event is not None else sleep(poll_interval))
+
+    def _check_pending_alert(self, pending: int) -> None:
+        """积压阈值告警（A-06）：一个超阈 episode 恰好 1 high + 1 recovered。
+
+        仅在常驻 ``run`` 内触发（``run_once`` 不告警，避免测试日志噪声）；
+        阈值 ``<= 0`` 关闭。异常轮次整体跳过，由 thread_fault + 心跳陈旧度兜底。
+        """
+        threshold = self._pending_warn_threshold
+        if threshold <= 0:
+            return
+        if pending >= threshold:
+            if not self._pending_high:
+                self._pending_high = True
+                _log("consumer_pending_high", pending=pending, threshold=threshold)
+        elif self._pending_high:
+            self._pending_high = False
+            _log("consumer_pending_recovered", pending=pending, threshold=threshold)
 
 
 def _log(event: str, **fields) -> None:

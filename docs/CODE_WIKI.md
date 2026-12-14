@@ -176,6 +176,13 @@ Factor_Trading_v3.0/
 | `analytics.py` | data, config | engine | 低 |
 | `tracker.py` | data, config | - | 低 |
 
+### 2.4 服务层总线与积压观测（`services/bus.py` + `services/outbox_relay.py`，A-06）
+
+`services/bus.py` 的 `SyncRedisBus` 是 trading / market 进程的 Redis 总线实现（`InMemoryBus` 与 `InMemoryBusAdapter` 为内存替身，`AsyncRedisBus` 只有 publish / subscribe / close）；消费侧 `ConsumerLoop`（`services/outbox_relay.py`）每轮把「本消费者 PEL 未确认条数」写入心跳 key，格式 `<epoch秒>:<pending>`。
+
+- `SyncRedisBus.stream_pending(consumer)`：A-06 起改读 `XINFO CONSUMERS <stream> <group>` 的 `pending` 字段（O(1)、单次往返、无上限），替换原 `XPENDING ... count=10_000` 明细分页——后者在积压 >1 万时读数被封顶（`XINFO CONSUMERS` 需 Redis 5.0.0+）。按消费者 `name` 精确匹配；未知/未创建消费者返回 `0`，与 `InMemoryBus` 同语义。
+- 积压阈值告警：`ConsumerLoop(pending_warn_threshold=...)` 默认 `10_000`，`≤0` 关闭；生产装配源为 `LoopSettings.consumer_pending_warn_threshold`（env `P054_CONSUMER_PENDING_WARN_THRESHOLD`）。仅在常驻 `run()` 轮次判定（`run_once()` 不告警，避免测试噪声），去抖状态机保证一个超阈 episode 恰好 1 条 `consumer_pending_high` + 1 条 `consumer_pending_recovered`（JSON 落 `stderr`，字段 `event` / `pending` / `threshold`）。心跳格式与 readiness 判定口径不变；`pending` 尚未进 `/health/ready`（O-A06-1）。
+
 ---
 
 ## 3. 核心配置系统

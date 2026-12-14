@@ -30,6 +30,7 @@ class _FakeRedis:
         self.read_calls: list[tuple] = []
         self.autoclaim_calls: list[tuple] = []
         self.pending_rows: list[dict] = []
+        self.consumers: list[dict] = []
         self.read_rows: list[tuple[str, dict]] = []
         self.autoclaim_rows: list[tuple[str, dict]] = []
         self.keys: dict[str, str] = {}
@@ -63,6 +64,10 @@ class _FakeRedis:
     def xpending_range(self, stream, group, min, max, count, consumername=None):
         del stream, group, min, max, count, consumername
         return self.pending_rows
+
+    def xinfo_consumers(self, stream: str, group: str) -> list[dict]:
+        del stream, group
+        return self.consumers
 
     def set(self, key: str, value: str, ex=None) -> None:
         del ex
@@ -158,6 +163,7 @@ def test_a05_01_bus_stream_and_group_parameterized(monkeypatch):
     assert fake.autoclaim_calls[-1] == ("s2", "g2", "c", 10, 2)
 
     fake.pending_rows = [{"id": "1-0"}]
+    fake.consumers = [{"name": "c", "pending": 1}]
     assert bus.stream_pending("c") == 1
 
 

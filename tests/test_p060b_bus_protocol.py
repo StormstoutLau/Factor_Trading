@@ -28,6 +28,7 @@ class _FakeRedis:
         self.read_rows: list[tuple[str, dict]] = []
         self.autoclaim_rows: list[tuple[str, dict]] = []
         self.pending_rows: list[dict] = []
+        self.consumers: list[dict] = []
         self.read_args = None
         self.autoclaim_args = None
         self.fail_publish: Exception | None = None
@@ -59,6 +60,10 @@ class _FakeRedis:
     def xpending_range(self, stream, group, min, max, count, consumername=None):
         del stream, group, min, max, count, consumername
         return self.pending_rows
+
+    def xinfo_consumers(self, stream: str, group: str) -> list[dict]:
+        del stream, group
+        return self.consumers
 
     def set(self, key: str, value: str, ex=None) -> None:
         del ex
@@ -136,6 +141,7 @@ def test_p060b_b06b_stream_roundtrip(monkeypatch):
     assert fake.autoclaim_args == ("p054:orders", "p054-relay", "c", 10, 2)
 
     fake.pending_rows = [{"id": "1-0"}, {"id": "2-0"}]
+    fake.consumers = [{"name": "c", "pending": 2}]
     assert bus.stream_pending("c") == 2
 
 
