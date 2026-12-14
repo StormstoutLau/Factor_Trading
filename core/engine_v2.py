@@ -17,6 +17,12 @@ import pandas as pd
 
 from core import __api_version__
 from core.analytics import generate_report
+from core.benchmark import (
+    BENCHMARK_METHOD,
+    BENCHMARK_UNIVERSE_MKTCAP,
+    build_benchmark_returns,
+    validate_benchmark_source,
+)
 from core.change_report import LayerDumper
 from core.config import AssetType, BacktestConfig
 from core.data import DataManager
@@ -318,6 +324,18 @@ class BacktestEngineV2:
         else:
             logger.info("创建默认数据管理器...")
             self.dm = DataManager(self.cfg)
+
+        # 基准源校验（O-A13-1）：未支持 token / 缺 mktcap 在 setup 期显式拒绝
+        benchmark_source = self.cfg.benchmark
+        if benchmark_source is not None:
+            dm_benchmark = self.dm
+            assert dm_benchmark is not None
+            mktcap_available = (
+                dm_benchmark.mktcap is not None
+                if benchmark_source == BENCHMARK_UNIVERSE_MKTCAP
+                else False
+            )
+            validate_benchmark_source(benchmark_source, mktcap_available=mktcap_available)
 
         # 2. 股票池过滤器
         if self._injected_universe is not None:
@@ -2307,6 +2325,24 @@ class BacktestEngineV2:
         if executed_count > 0:
             logger.info(f"次日开盘订单执行完成: 成功{executed_count}个, 失败{len(failed_orders)}个")
 
+    def _resolve_benchmark_returns(self) -> Optional[pd.Series]:
+        """构造基准日收益（O-A13-1）；未配置基准返回 None。"""
+        benchmark_source = self.cfg.benchmark
+        if benchmark_source is None:
+            return None
+        dm = self.dm
+        if dm is None:
+            raise RuntimeError("benchmark 计算需要 DataManager；请先调用 setup()")
+        buyable = getattr(self.universe, "buyable", None)
+        if buyable is None:
+            raise RuntimeError("benchmark 需要 universe.buyable 掩码；注入的 universe 未提供")
+        return build_benchmark_returns(
+            benchmark_source,
+            dm.returns,
+            buyable=buyable,
+            mktcap=dm.mktcap if benchmark_source == BENCHMARK_UNIVERSE_MKTCAP else None,
+        )
+
     def _generate_results(self) -> dict[str, Any]:
         """生成回测结果"""
         if self.tracker is None or self.executor is None:
@@ -2323,9 +2359,30 @@ class BacktestEngineV2:
         output_dir = self.cfg.output_dir
         output_dir.mkdir(parents=True, exist_ok=True)
 
+        benchmark_returns = self._resolve_benchmark_returns()
+
         report_data = generate_report(
-            snapshots, trades_df, output_dir, risk_free_rate=self.cfg.risk_free_rate
+            snapshots,
+            trades_df,
+            output_dir,
+            risk_free_rate=self.cfg.risk_free_rate,
+            benchmark_returns=benchmark_returns,
         )
+
+        benchmark_metrics = report_data["metrics"]
+        benchmark_periods = int(benchmark_metrics.get("benchmark_periods", 0))
+        benchmark_applied = benchmark_periods >= 2
+        benchmark_info = None
+        if self.cfg.benchmark is not None:
+            benchmark_info = {
+                "configured": True,
+                "source": self.cfg.benchmark,
+                "applied": benchmark_applied,
+                "status": "applied" if benchmark_applied else "insufficient_overlap",
+                "periods": benchmark_periods,
+                "excluded_periods": int(benchmark_metrics.get("benchmark_excluded_periods", 0)),
+                "method": dict(BENCHMARK_METHOD),
+            }
 
         additional_info = {
             "config": {
@@ -2354,6 +2411,9 @@ class BacktestEngineV2:
             "run_diagnostics": self._diagnostics.summary(),
         }
 
+        if benchmark_info is not None:
+            additional_info["benchmark"] = benchmark_info
+
         # 不变量校验（P-011 D2）：默认 report 仅附诊断字段，不中断回测
         invariant_mode = self.cfg.invariant_mode
         if invariant_mode != "off" and snapshots:
@@ -2380,6 +2440,7 @@ class BacktestEngineV2:
             universe_report=self._universe_report(),
             execution_timing=execution_timing,
             benchmark_configured=self.cfg.benchmark is not None,
+            benchmark_applied=benchmark_applied,
         )
 
         # 研究内参水印（A-13）：能力常量派生；独立调用而非读 report_data（D-A13-6 mock 兼容）

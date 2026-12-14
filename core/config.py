@@ -503,7 +503,8 @@ class BacktestConfig:
     initial_capital: float = 10_000_000.0  # 初始资金
     start_date: str | None = None  # 回测起始日 'YYYY-MM-DD'
     end_date: str | None = None  # 回测结束日
-    benchmark: str | None = None  # 基准指数（暂留接口）
+    # 基准源 token（O-A13-1）：None / universe_equal_weight / universe_mktcap_weight
+    benchmark: str | None = None
 
     # 性能优化配置（A-14：仅保留有消费点的缓存开关；enable_parallel/max_workers/cache_size_mb 已删除）
     enable_cache: bool = True  # 启用数据缓存

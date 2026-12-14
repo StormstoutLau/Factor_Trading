@@ -91,11 +91,8 @@ def test_t_a13_01_default_watermark_structure():
     assert set(watermark) == {"required", "text", "reasons", "reasons_text"}
     assert watermark["required"] is True
     assert watermark["text"] == RESEARCH_WATERMARK_TEXT
-    assert watermark["reasons"] == [
-        "benchmark_unsupported",
-        "multiple_testing_unsupported",
-    ]
-    assert len(watermark["reasons_text"]) == 2
+    assert watermark["reasons"] == ["multiple_testing_unsupported"]
+    assert len(watermark["reasons_text"]) == 1
     # Step 4 P2-1 交叉锁：水印原因文案必须来自 KNOWN_LIMITATIONS（单真值源）
     for reason in watermark["reasons"]:
         assert validation._WATERMARK_REASON_TEXT[reason] in validation.KNOWN_LIMITATIONS
@@ -204,6 +201,7 @@ def test_t_a13_10_watermark_reproducible_and_signature_stable():
         "trades_df",
         "output_dir",
         "risk_free_rate",
+        "benchmark_returns",
     ]
     analyzer_signature = inspect.signature(PerformanceAnalyzer.generate_report)
     assert list(analyzer_signature.parameters) == ["self", "output_dir"]

@@ -73,7 +73,7 @@ def test_declaration_present(tmp_path):
 
 
 def test_capability_flags_are_false(tmp_path):
-    """未实现的能力一律 false；walk_forward 仅声明可用、不代表本次使用。"""
+    """PIT 与多重检验未实现；基准能力见 benchmark 声明。"""
     declaration = _run(tmp_path)["additional_info"]["validation_declaration"]
 
     assert declaration["pit_data"] is False
@@ -107,11 +107,11 @@ def test_survivorship_derived_from_universe_report():
 
 
 def test_rf_and_benchmark_passed_through(tmp_path):
-    """rf 与 benchmark 配置透传：rf=0.05 生效，配置基准只登记 configured。"""
-    declaration = _run(tmp_path, risk_free_rate=0.05, benchmark="000300.SH")["additional_info"][
-        "validation_declaration"
-    ]
+    """rf 与 benchmark 配置透传：rf=0.05 生效，universe 代理基准 per-run 可比。"""
+    declaration = _run(tmp_path, risk_free_rate=0.05, benchmark="universe_equal_weight")[
+        "additional_info"
+    ]["validation_declaration"]
 
     assert declaration["risk_free_rate"] == 0.05
-    assert declaration["benchmark"] == {"configured": True, "comparable": False}
+    assert declaration["benchmark"] == {"configured": True, "comparable": True}
     assert declaration["execution_timing"] == "next_open"

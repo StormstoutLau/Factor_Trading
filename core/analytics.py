@@ -19,6 +19,7 @@ import numpy as np
 import pandas as pd
 import seaborn as sns
 
+from core.benchmark import compute_active_metrics
 from core.metrics import DEFAULT_RISK_FREE_RATE, compute_metrics
 from core.tracker import PortfolioSnapshot
 from core.validation import build_research_watermark
@@ -44,6 +45,7 @@ class PerformanceAnalyzer:
         """
         self.snapshots: list[PortfolioSnapshot] = []
         self.trades_df: Optional[pd.DataFrame] = None
+        self.benchmark_returns: Optional[pd.Series] = None
         self.risk_free_rate = float(risk_free_rate)
         logger.info("性能分析器初始化完成")
 
@@ -57,6 +59,10 @@ class PerformanceAnalyzer:
         self.snapshots = snapshots
         self.trades_df = trades_df
         logger.info(f"设置分析数据: {len(snapshots)}个快照, {len(trades_df)}笔交易")
+
+    def set_benchmark_returns(self, returns: pd.Series) -> None:
+        """注入基准日收益（可选；未注入 = 现状路径）。"""
+        self.benchmark_returns = returns
 
     def calculate_performance_metrics(self) -> dict[str, Any]:
         """计算性能指标
@@ -123,6 +129,14 @@ class PerformanceAnalyzer:
         # 交易指标
         trade_metrics = self._calculate_trade_metrics()
 
+        # 基准与超额指标（O-A13-1）：仅注入基准时计算；同日快照保留最后一条
+        active_metrics: dict[str, float | int] = {}
+        if self.benchmark_returns is not None:
+            nav = pd.Series(total_values, index=pd.DatetimeIndex(dates))
+            nav = nav[~nav.index.duplicated(keep="last")]
+            portfolio_returns = nav.pct_change().dropna()
+            active_metrics = compute_active_metrics(portfolio_returns, self.benchmark_returns)
+
         return {
             # 收益指标
             "total_return": total_return,
@@ -145,6 +159,8 @@ class PerformanceAnalyzer:
             "avg_loss": avg_loss,
             # 交易指标
             **trade_metrics,
+            # 基准与超额指标（仅注入基准时出现）
+            **active_metrics,
             # 基础信息
             "trading_days": n_days,
             "start_date": dates[0] if dates else None,
@@ -425,6 +441,25 @@ class PerformanceAnalyzer:
             f.write(f"索提诺比率: {metrics.get('sortino_ratio', 0):.3f}\n")
             f.write(f"卡尔玛比率: {metrics.get('calmar_ratio', 0):.3f}\n\n")
 
+            # 基准与超额指标（O-A13-1）：仅当相对指标可用时出现
+            if metrics.get("benchmark_periods", 0) >= 2:
+                f.write("基准与超额指标\n")
+                f.write("-" * 20 + "\n")
+                f.write(f"基准累计收益率: {metrics.get('benchmark_total_return', 0):.2%}\n")
+                f.write(
+                    "组合同期累计收益率: "
+                    f"{metrics.get('portfolio_aligned_total_return', 0):.2%}\n"
+                )
+                f.write(f"超额收益（算术）: {metrics.get('excess_return_arithmetic', 0):.2%}\n")
+                f.write(f"超额收益（几何）: {metrics.get('excess_return_geometric', 0):.2%}\n")
+                f.write(f"年化主动收益: {metrics.get('active_return_annual', 0):.2%}\n")
+                f.write(f"跟踪误差（年化）: {metrics.get('tracking_error', 0):.2%}\n")
+                f.write(f"信息比率: {metrics.get('information_ratio', 0):.3f}\n")
+                f.write(
+                    f"对齐期数: {metrics.get('benchmark_periods', 0)}"
+                    f"（剔除 {metrics.get('benchmark_excluded_periods', 0)} 期）\n\n"
+                )
+
             # 交易指标
             f.write("交易指标\n")
             f.write("-" * 20 + "\n")
@@ -476,6 +511,32 @@ class PerformanceAnalyzer:
         csv_data.append(["卡尔玛比率", f"{metrics.get('calmar_ratio', 0):.3f}", ""])
         csv_data.append(["", "", ""])
 
+        # 基准与超额指标（O-A13-1）：仅当相对指标可用时出现
+        if metrics.get("benchmark_periods", 0) >= 2:
+            csv_data.append(["基准与超额指标", "", ""])
+            csv_data.append(
+                ["基准累计收益率", f"{metrics.get('benchmark_total_return', 0):.2%}", ""]
+            )
+            csv_data.append(
+                [
+                    "组合同期累计收益率",
+                    f"{metrics.get('portfolio_aligned_total_return', 0):.2%}",
+                    "",
+                ]
+            )
+            csv_data.append(
+                ["超额收益（算术）", f"{metrics.get('excess_return_arithmetic', 0):.2%}", ""]
+            )
+            csv_data.append(
+                ["超额收益（几何）", f"{metrics.get('excess_return_geometric', 0):.2%}", ""]
+            )
+            csv_data.append(["年化主动收益", f"{metrics.get('active_return_annual', 0):.2%}", ""])
+            csv_data.append(["跟踪误差（年化）", f"{metrics.get('tracking_error', 0):.2%}", ""])
+            csv_data.append(["信息比率", f"{metrics.get('information_ratio', 0):.3f}", ""])
+            csv_data.append(["对齐期数", metrics.get("benchmark_periods", 0), ""])
+            csv_data.append(["剔除期数", metrics.get("benchmark_excluded_periods", 0), ""])
+            csv_data.append(["", "", ""])
+
         # 交易指标
         csv_data.append(["交易指标", "", ""])
         csv_data.append(["总交易次数", metrics.get("total_trades", 0), ""])
@@ -495,6 +556,7 @@ def generate_report(
     output_dir: Path,
     *,
     risk_free_rate: float = DEFAULT_RISK_FREE_RATE,
+    benchmark_returns: Optional[pd.Series] = None,
 ) -> dict[str, Any]:
     """生成回测报告
 
@@ -503,10 +565,13 @@ def generate_report(
         trades_df: 交易记录DataFrame
         output_dir: 输出目录
         risk_free_rate: 年化无风险利率（P-011 D5）
+        benchmark_returns: 基准日收益序列（可选；None = 不输出相对指标）
 
     Returns:
         报告数据
     """
     analyzer = PerformanceAnalyzer(risk_free_rate)
     analyzer.set_data(snapshots, trades_df)
+    if benchmark_returns is not None:
+        analyzer.set_benchmark_returns(benchmark_returns)
     return analyzer.generate_report(output_dir)

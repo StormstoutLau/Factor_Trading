@@ -761,15 +761,28 @@ class RebalanceCalendar:
 | 文本报告 | `_generate_text_report()` | `performance_report.txt` |
 | CSV报告 | `_generate_csv_report()` | `performance_metrics.csv` |
 | 研究内参水印 | `core.validation.build_research_watermark()`（A-13） | txt 首部 banner + csv 表头后首数据行 + `report_data["research_watermark"]` |
+| 基准与超额指标 | `core.benchmark.compute_active_metrics()`（O-A13-1） | txt/csv「基准与超额指标」节（仅配置基准且对齐 ≥2 期时出现） |
 
 > **研究内参水印（A-13）**：缺基准实现或缺多重检验校正时（能力常量派生），上述产物**强制**带水印且不可按调用关闭；`validation_declaration`（10 键）不变，机器可读声明见 `results.additional_info`。
+
+> **基准与超额指标（O-A13-1）**：`BacktestConfig.benchmark` 取 `universe_equal_weight` /
+> `universe_mktcap_weight` 时，报告追加基准与同期组合收益、算术/几何超额、年化主动收益、
+> 跟踪误差、信息比率与对齐期数；`validation_declaration.benchmark.comparable` 为 per-run
+> （能力具备且本次真正产出相对指标）。官方指数点位未实现，其他 token 在 `setup()` 期 `ValueError`。
+> 机器可读结果见 `results.additional_info["benchmark"]`（`configured` / `source` / `applied` /
+> `status` / `periods` / `excluded_periods` / `method`），`status` 取 `applied` 或
+> `insufficient_overlap`（对齐有效期 <2 时只回报期数，不产出 TE/IR）。
+> 退化保护：年化跟踪误差 `<= 1e-12`（恒定主动收益的浮点噪声）时信息比率记 `0.0`，
+> 不产出天文数字。
 
 #### 便捷函数
 
 ```python
-def generate_report(snapshots: list[PortfolioSnapshot], trades_df: pd.DataFrame, 
-                  output_dir: Path) -> dict[str, Any]:
-    """一站式生成完整回测报告"""
+def generate_report(snapshots: list[PortfolioSnapshot], trades_df: pd.DataFrame,
+                    output_dir: Path, *,
+                    risk_free_rate: float = 0.03,
+                    benchmark_returns: pd.Series | None = None) -> dict[str, Any]:
+    """一站式生成完整回测报告（可选基准序列 → 相对指标）"""
 ```
 
 ---
