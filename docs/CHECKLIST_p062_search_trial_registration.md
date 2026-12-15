@@ -190,6 +190,8 @@
 | **DV-7**（Step 9 新增） | `ledger_dir` 默认 = `cfg.output_dir` → 同 base 第二次 search 因已有 `summary.json` 被 D-7 拒绝 | DESIGN §3.1 / D-7 既有语义，非缺陷；使用契约：同 base 多次 search 须显式 `search.ledger_dir`（测试均显式） |
 | **U-P062-1** | Step 2 记录的 TSP `docs/mining.md` 不在仓内（S7 降 T3） | 本批不重开调研；若后续需 T1 支撑，回 Step 1 补源 |
 
+> **排期处理（2026-12-16，[P-063](PROGRESS.md) / T3 轻批）**：O-1..O-9 及 U-P062-1 已逐项落为 [PROGRESS §1.4](PROGRESS.md) 行 **O-P062-1..O-P062-9** + **U-P062-1**（现状锚点 @`df2b75c` 与触发条件见各行，详见 [PROGRESS §3.162](PROGRESS.md)）；处置维持本表——O-1 / O-3 / O-4 / O-5 / O-9 为 pending（5 项），O-2 条件触发（接线 `max_workers` 并行时须落文件锁），O-6 / O-7 / O-8 已接受残余不立项，U-P062-1 观察；零代码 / 零测试。
+
 ---
 
 ## 11. Step 8 一致性校验（2026-12-15 执行完毕）
