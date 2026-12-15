@@ -23,6 +23,7 @@
 12. [回测引擎 (engine_v2.py)](#12-回测引擎-enginev2py)
 13. [性能分析模块 (analytics.py)](#13-性能分析模块-analyticspy)
     - [13.2 试验登记与多重检验校正 (core/trials.py)](#132-试验登记与多重检验校正-coretrialspyu-p051b-8)
+    - [13.3 批量搜索登记账本 (core/trial_ledger.py)](#133-批量搜索登记账本-coretrial_ledgerpy-p-062)
 14. [项目运行方式](#14-项目运行方式)
 15. [依赖关系汇总](#15-依赖关系汇总)
 
@@ -825,6 +826,41 @@ def generate_report(snapshots: list[PortfolioSnapshot], trades_df: pd.DataFrame,
 > （判据是 `np.isfinite(dsr)`，DSR=0.02 与 0.98 在布尔面无差别）。显著与否看 `dsr` 数值与 0.95 门槛。
 > **接入**：`BacktestConfig.trials`（`create_from_dict` 的 dict 分支**强制** `trial_sharpe_ratio_std`）→
 > 引擎 `setup()` 校验 → `generate_report(..., trials_context=...)` + `additional_info["trials"]`（7 键）。
+
+### 13.3 批量搜索登记账本（`core/trial_ledger.py`，P-062）
+
+承接 13.2 的「`n_attempts` / `n_trials` 由调用方自报」缺口（U-P051b-8 O-1/O-2）：`batch_backtest`
+三入口在启用 `search` 时**由执行层测量**试验数并逐条落账，再把汇总统计回填进各 trial 的产物。
+
+| 符号 | 口径 |
+|---|---|
+| `SearchOptions` | `search_id`（None → 自动 `<prefix>-<UTC>-<grid_fp[:8]>`）/ `ledger_dir`（None → `cfg.output_dir`；同 base 多次 search 须显式指定）/ `isolate_outputs`（默认 True → `base/<search_id>/<param_id>`）/ `resume`（True → `NotImplementedError`，O-1） |
+| `TrialLedger` | `trials.jsonl`（append-only 逐条 `TrialRecord`）+ `trials.csv`（finalize 由 jsonl 重建）+ `summary.json`（9 键，tmp+replace 原子写）；构造时 jsonl 或 summary 任一已存在 → `ValueError`（D-7 拒绝重复与崩溃残留） |
+| `TrialRecord` | `param_id` / `params` / `status`（success/failed）/ `sharpe`（per-period）/ `error_kind`（exception/no_snapshots/invalid_returns/unknown）/ `param_applied` / `param_fingerprint` / `output_dir` / 起止时间 |
+| 计数口径 | `n_attempts` = 实际执行组合数（**含失败**）；`n_trials` = 成功且 per-period Sharpe 有限；成功但 Sharpe 非有限 → `status="success"` + `error_kind="invalid_returns"`，计入 `summary.n_success_but_invalid` 而不计入 `n_trials` |
+| `summary.backfill` | 扁平 `backfill[param_id]` 5 键：`status`（applied/skipped/failed）+ `manifest_sha256_pre/post` 与 `input_fingerprint_pre/post` **两代哈希**（回填前后各一次；`write_manifest=False` 时全 None 不伪造） |
+| 纯函数 | `sanitize_token`（非 `[A-Za-z0-9._-]` → `_`，发生替换追加 `~<sha8>` 防碰撞）/ `data_fingerprint`（8 数据文件内容 sha256 → 16 hex，缺失记 `<missing>`）/ `param_fingerprint`（规范化 JSON → 12 hex）/ `compute_trial_stats`（仅有限值，σ 用 **ddof=0**） |
+
+```python
+from pathlib import Path
+from batch_backtest.engine import BatchBacktestEngine
+from core.trial_ledger import SearchOptions
+
+batch = BatchBacktestEngine(config, data_manager=shared_dm)  # 大网格必须共享 dm（O-7 内存预算）
+results = batch.run_param_grid(
+    {"lookback": [5, 10], "top_n": [10, 20]},
+    search=SearchOptions(ledger_dir=Path("output/ledger")),
+)
+print(batch.last_search)  # SearchSummary：search_id / n_attempts / n_trials / mean / std / status / ledger_dir
+# 每个组合产物独立目录 base/<search_id>/<param_id>/；summary.json.backfill 记录回填两代 manifest 哈希
+```
+
+**层次关系**：`trial_ledger`（测量：谁跑了几次、各自 Sharpe、产物在哪）→ 构造
+`TrialsContext(search_id, n_attempts, n_trials, μ, σ)` → `engine.refresh_results(trials_context=...)`
+回填 → `core/trials` 判定表产出 DSR → 声明 / 水印按 per-run `corrected` 收敛（13.2）。
+`refresh_results` 复用 `_generate_results` 单真值源（报告 / 声明 / 水印 / manifest 全部二次生成），
+保留首跑 `run_id` / `started_at` / `finished_at`（D-10），`input_fingerprint` 因 `config.trials`
+变化而变——两代指纹由 ledger 记录。`search=None`（默认）时三入口行为逐字不变（INV-1）。
 
 ---
 

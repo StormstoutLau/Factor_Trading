@@ -227,6 +227,11 @@ class BacktestEngineV2:
         # 运行清单（P-011 D7）：run() 起点时间戳，setup() 不记
         self._run_started_at: Optional[datetime] = None
 
+        # 运行清单复用（P-062）：搜索回填保留首跑 run_id / 时间戳（D-10）
+        self._manifest_run_id: Optional[str] = None
+        self._manifest_started_at: Optional[datetime] = None
+        self._manifest_finished_at: Optional[datetime] = None
+
         # 实际使用的组件（setup后填充）
         self.dm: Optional[IDataManager] = None
         self.universe: Optional[IUniverseFilter] = None
@@ -805,6 +810,10 @@ class BacktestEngineV2:
 
         t0 = time.perf_counter()
         self._run_started_at = datetime.now()
+        # 新一次回测 = 新 run_id（P-062）：清空上一代回填复用三元组
+        self._manifest_run_id = None
+        self._manifest_started_at = None
+        self._manifest_finished_at = None
         logger.info("开始回测...")
 
         trade_dates = self.dm.trade_dates
@@ -2383,6 +2392,24 @@ class BacktestEngineV2:
             snapshot_returns(snapshots), context, risk_free_rate_annual=self.cfg.risk_free_rate
         )
 
+    def refresh_results(self, *, trials_context: TrialsContext | None = None) -> dict[str, Any]:
+        """以新 trials 上下文重新生成结果与产物（P-062 搜索回填）。
+
+        - ``trials_context`` 非 None → 覆盖 ``self.cfg.trials``；None → 沿用；
+        - 保留首次写盘的 ``run_id`` / ``started_at`` / ``finished_at``（D-10）；
+        - 前置：``_generate_results`` 已成功过一次，否则 ``RuntimeError``；
+        - **未定义**：refresh 后再调 ``run()``（会重置三元组并重跑回测，属语义泄漏）；
+        - **边界披露（Step 10 F-R5-3）**：``write_manifest=False`` 时跳过复用前置校验
+          （首跑本无 manifest）；首跑 manifest 写盘失败（``OSError`` 在 ``_generate_results``
+          内被吞、run 仍成功）时三元组为空 → 本方法拒绝——保守语义，代价 = 该 trial
+          回填标 ``failed``（Step 10 RULE-5 实证，见 CHECKLIST §12.2）。
+        """
+        if self._manifest_run_id is None and self.cfg.write_manifest:
+            raise RuntimeError("refresh_results 需在 run() 成功后调用（无首跑 manifest 可复用）")
+        if trials_context is not None:
+            self.cfg.trials = trials_context
+        return self._generate_results()
+
     def _generate_results(self) -> dict[str, Any]:
         """生成回测结果"""
         if self.tracker is None or self.executor is None:
@@ -2583,19 +2610,28 @@ class BacktestEngineV2:
                         ),
                         "api_version": __api_version__,
                     },
-                    started_at=self._run_started_at or finished_at,
-                    finished_at=finished_at,
+                    started_at=self._manifest_started_at or self._run_started_at or finished_at,
+                    finished_at=self._manifest_finished_at or finished_at,
                     outputs={
                         "trades": "trades.csv",
                         "snapshots": "portfolio_snapshots.csv",
                         "metrics": "performance_metrics.csv",
                     },
                     benchmark=self.cfg.benchmark,
+                    run_id=self._manifest_run_id,  # P-062 回填复用（D-10）
                 )
                 targets = [output_dir]
                 if self.cfg.dump_layers_dir is not None:
                     targets.append(Path(self.cfg.dump_layers_dir))
                 write_manifest(manifest, targets)
+                # 写盘成功后保存三元组：后续 refresh_results 复用同一 run_id / 时间戳
+                self._manifest_run_id = manifest["run_id"]
+                self._manifest_started_at = datetime.fromisoformat(
+                    manifest["timestamps"]["started_at"]
+                )
+                self._manifest_finished_at = datetime.fromisoformat(
+                    manifest["timestamps"]["finished_at"]
+                )
             except OSError as exc:
                 logger.warning("manifest 写入失败（不影响回测结果）: %s", exc)
         if manifest is not None:

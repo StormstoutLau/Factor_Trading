@@ -201,8 +201,13 @@ def build_manifest(
     outputs: Mapping[str, str] | None = None,
     benchmark: str | None = None,
     repo_root: Path | None = None,
+    run_id: str | None = None,
 ) -> dict[str, Any]:
-    """构造运行清单（键集见 DESIGN §5.2）。"""
+    """构造运行清单（键集见 DESIGN §5.2）。
+
+    ``run_id``：P-062 加法式关键字；``None`` → 生成新 uuid4（默认行为逐字不变），
+    显式传值 → 复用（搜索回填保留首跑 run_id，D-10）。
+    """
     data_dir = Path(data_dir)
     root = Path(repo_root) if repo_root is not None else Path(__file__).resolve().parents[1]
 
@@ -224,7 +229,7 @@ def build_manifest(
 
     return {
         "schema_version": MANIFEST_SCHEMA_VERSION,
-        "run_id": str(uuid.uuid4()),
+        "run_id": run_id or str(uuid.uuid4()),
         "input_fingerprint": _fingerprint(
             git.get("commit"), git.get("dirty"), files, fingerprint_config
         ),

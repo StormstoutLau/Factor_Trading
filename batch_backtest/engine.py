@@ -6,16 +6,33 @@
 from __future__ import annotations
 
 import copy
+import hashlib
+import json
 import logging
+from datetime import datetime, timezone
 from itertools import product
 from pathlib import Path
 from typing import Any, Optional
 
+import numpy as np
 import pandas as pd
 
 from core.config import BacktestConfig
 from core.engine_v2 import BacktestEngineV2
 from core.interfaces import IDataManager
+from core.metrics import ANNUALIZATION_DAYS
+from core.trial_ledger import (
+    SearchOptions,
+    SearchSummary,
+    TrialLedger,
+    TrialRecord,
+    compute_trial_stats,
+    data_fingerprint,
+    param_fingerprint,
+    sanitize_token,
+    utc_now_iso,
+)
+from core.trials import TrialsContext, per_period_sharpe, snapshot_returns
 from factor_library.database import FactorDatabase
 
 logger = logging.getLogger(__name__)
@@ -66,13 +83,17 @@ class BatchBacktestEngine:
         self.max_workers = max_workers
 
         self.results: dict[str, Any] = {}
+        self.last_search: SearchSummary | None = None  # P-062：最近一次启用 search 的视图
 
         logger.info(f"批量回测引擎初始化完成 (max_workers={max_workers})")
 
-    def run_all_factors(self, **engine_kwargs) -> dict[str, Any]:
+    def run_all_factors(
+        self, *, search: SearchOptions | None = None, **engine_kwargs
+    ) -> dict[str, Any]:
         """回测因子库中的所有因子
 
         Args:
+            search: 启用 search 登记（P-062）；None = 旧路径逐字不变
             **engine_kwargs: 传递给 BacktestEngineV2 的额外参数
 
         Returns:
@@ -84,13 +105,16 @@ class BatchBacktestEngine:
         factor_names = self.factor_db.list_factors()
         logger.info(f"开始批量回测 {len(factor_names)} 个因子")
 
-        return self.run_factors(factor_names, **engine_kwargs)
+        return self.run_factors(factor_names, search=search, **engine_kwargs)
 
-    def run_factors(self, factor_names: list[str], **engine_kwargs) -> dict[str, Any]:
+    def run_factors(
+        self, factor_names: list[str], *, search: SearchOptions | None = None, **engine_kwargs
+    ) -> dict[str, Any]:
         """批量回测指定因子
 
         Args:
             factor_names: 因子名称列表
+            search: 启用 search 登记（P-062）；None = 旧路径逐字不变
             **engine_kwargs: 传递给 BacktestEngineV2 的额外参数
 
         Returns:
@@ -98,6 +122,13 @@ class BatchBacktestEngine:
         """
         if self.factor_db is None:
             raise ValueError("未提供因子数据库")
+
+        if search is not None:
+            # P-062：因子批登记（param_id = 因子名；params 留空，避免命中 cfg.factor 子配置）
+            units: list[tuple[str, dict[str, Any], Any]] = [
+                (name, {}, (lambda n=name: self._search_factor_config(n))) for name in factor_names
+            ]
+            return self._run_search(units, search, engine_kwargs)
 
         results = {}
 
@@ -144,11 +175,14 @@ class BatchBacktestEngine:
 
         return config
 
-    def run_param_grid(self, param_grid: dict[str, list], **engine_kwargs) -> dict[str, Any]:
+    def run_param_grid(
+        self, param_grid: dict[str, list], *, search: SearchOptions | None = None, **engine_kwargs
+    ) -> dict[str, Any]:
         """参数网格搜索回测
 
         Args:
             param_grid: 参数网格 {参数名: [参数值列表]}
+            search: 启用 search 登记（P-062）；None = 旧路径逐字不变
             **engine_kwargs: 额外参数
 
         Returns:
@@ -158,11 +192,24 @@ class BatchBacktestEngine:
         param_names = list(param_grid.keys())
         param_values = list(param_grid.values())
 
+        if search is not None:
+            units: list[tuple[str, dict[str, Any], Any]] = []
+            for values in product(*param_values):
+                param_dict = dict(zip(param_names, values))
+                units.append(
+                    (
+                        self._param_id(param_dict),
+                        param_dict,
+                        (lambda p=param_dict: self._param_config(p)),
+                    )
+                )
+            return self._run_search(units, search, engine_kwargs)
+
         results = {}
 
         for values in product(*param_values):
             param_dict = dict(zip(param_names, values))
-            param_id = "_".join(f"{k}={v}" for k, v in param_dict.items())
+            param_id = self._param_id(param_dict)
 
             try:
                 logger.info(f"回测参数组合: {param_id}")
@@ -195,6 +242,236 @@ class BatchBacktestEngine:
 
         engine.setup()
         return engine.run()
+
+    # ------------------------------------------------------------------ P-062 search 登记
+    def _param_id(self, params: dict[str, Any]) -> str:
+        """参数组合标识（与旧路径逐字一致）。"""
+        return "_".join(f"{k}={v}" for k, v in params.items())
+
+    def _param_config(self, params: dict[str, Any]) -> BacktestConfig:
+        """参数组合配置副本；参数应用由 ``_run_search`` 统一执行（返回未命中键）。"""
+        return copy.deepcopy(self.base_config)
+
+    def _search_factor_config(self, factor_name: str) -> BacktestConfig:
+        """因子批登记配置副本；隔离目录由 ``_prepare_trial_config`` 绝对重设。"""
+        return copy.deepcopy(self.base_config)
+
+    def _apply_params(self, config: BacktestConfig, params: dict[str, Any]) -> list[str]:
+        """与 ``_run_with_params`` 的三级回落同规则；返回未命中键（D-8，仅登记路径）。"""
+        unmatched: list[str] = []
+        for key, value in params.items():
+            if hasattr(config.optimizer, key):
+                setattr(config.optimizer, key, value)
+            elif hasattr(config.rebalance, key):
+                setattr(config.rebalance, key, value)
+            elif hasattr(config, key):
+                setattr(config, key, value)
+            else:
+                unmatched.append(key)
+        return unmatched
+
+    def _prepare_trial_config(
+        self, cfg: BacktestConfig, *, search_id: str, param_id: str, isolate: bool
+    ) -> BacktestConfig:
+        """绝对重设 output_dir（C-9）：base/<search_id>/<token>；不隔离时保留原值。"""
+        if isolate:
+            token = sanitize_token(param_id)
+            cfg.output_dir = Path(self.base_config.output_dir) / sanitize_token(search_id) / token
+            cfg.output_dir.mkdir(parents=True, exist_ok=True)
+        return cfg
+
+    @staticmethod
+    def _manifest_snapshot(output_dir: Path) -> tuple[str | None, str | None]:
+        """返回 (manifest.json 的 sha256, input_fingerprint)；缺失 → (None, None)。"""
+        path = Path(output_dir) / "manifest.json"
+        if not path.is_file():
+            return None, None
+        sha = hashlib.sha256(path.read_bytes()).hexdigest()
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return sha, None
+        return sha, payload.get("input_fingerprint")
+
+    def _run_search(
+        self,
+        units: list[tuple[str, dict[str, Any], Any]],
+        search: SearchOptions,
+        engine_kwargs: dict[str, Any],
+    ) -> dict[str, Any]:
+        """两阶段 search 登记：逐组合真实跑 → 汇总 μ/σ → ``TrialsContext`` 回填 → finalize。
+
+        内存预算（O-7）：启用登记时保留全部成功 engine 引用；未传共享 ``data_manager``
+        时每个 engine 自建 DataManager（≈ 一份全量数据），大批量网格必须传共享 dm。
+        """
+        if search.resume:
+            raise NotImplementedError("search resume 未实现（O-1）：请更换 search_id")
+        if not units:
+            raise ValueError("搜索单元为空：无参数组合可执行")
+
+        base_dir = Path(self.base_config.output_dir)
+        data_fp = data_fingerprint(self.base_config)
+        grid_fp = param_fingerprint(
+            {param_id: params for param_id, params, _ in units}, data_fp=data_fp
+        )
+        search_id = search.search_id or (
+            f"{search.prefix}-{datetime.now(timezone.utc):%Y%m%dT%H%M%S}-{grid_fp[:8]}"
+        )
+        ledger = TrialLedger(search_id, Path(search.ledger_dir or base_dir))
+
+        engines: dict[str, BacktestEngineV2] = {}
+        results: dict[str, Any] = {}
+        sharpes: list[float] = []
+        backfill: dict[str, dict[str, Any]] = {}
+        pre_snapshots: dict[str, tuple[str | None, str | None]] = {}
+        invalid = 0
+
+        for param_id, params, factory in units:
+            started = utc_now_iso()
+            status, sharpe, error_kind, error_msg, applied = "success", None, None, None, True
+            out_dir: str | None = None
+            try:
+                cfg = factory()
+                unmatched = self._apply_params(cfg, params)
+                if unmatched:
+                    logger.warning("参数未命中（param_applied=False）: %s", unmatched)
+                    applied = False
+                cfg = self._prepare_trial_config(
+                    cfg,
+                    search_id=search_id,
+                    param_id=param_id,
+                    isolate=search.isolate_outputs,
+                )
+                out_dir = str(cfg.output_dir)
+                engine = (
+                    BacktestEngineV2(cfg, data_manager=self.shared_dm, **engine_kwargs)
+                    if self.shared_dm
+                    else BacktestEngineV2(cfg, **engine_kwargs)
+                )
+                engine.setup()
+                results[param_id] = engine.run()
+                tracker = engine.tracker
+                if tracker is None:
+                    raise RuntimeError("引擎未就绪：tracker 为 None")
+                returns = snapshot_returns(tracker.get_snapshots())
+                value = per_period_sharpe(
+                    returns, risk_free_rate_per_period=cfg.risk_free_rate / ANNUALIZATION_DAYS
+                )
+                if np.isfinite(value):
+                    sharpes.append(float(value))
+                    sharpe = float(value)
+                else:
+                    invalid += 1
+                    error_kind = "invalid_returns"  # status 仍 success（D-3）
+                engines[param_id] = engine
+                pre_snapshots[param_id] = self._manifest_snapshot(cfg.output_dir)
+            except Exception as exc:  # noqa: BLE001 —— 失败必须记账（D-3）
+                status = "failed"
+                kind = (
+                    "no_snapshots"
+                    if isinstance(exc, RuntimeError) and "未产生任何组合快照" in str(exc)
+                    else "exception"
+                )
+                error_kind, error_msg = kind, str(exc)
+                results[param_id] = {"error": str(exc)}
+                logger.error("参数组合 %s 回测失败: %s", param_id, exc)
+                backfill[param_id] = {
+                    "status": "failed",
+                    "error": str(exc),
+                    "manifest_sha256_pre": None,
+                    "manifest_sha256_post": None,
+                    "input_fingerprint_pre": None,
+                    "input_fingerprint_post": None,
+                }
+
+            record = TrialRecord(
+                search_id=search_id,
+                param_id=param_id,
+                params=params,
+                status=status,
+                sharpe=sharpe,
+                error_kind=error_kind,
+                error_message=error_msg,
+                param_applied=applied,
+                param_fingerprint=param_fingerprint(params, data_fp=data_fp),
+                output_dir=out_dir,
+                started_at=started,
+                finished_at=utc_now_iso(),
+            )
+            try:
+                ledger.append(record)
+            except OSError as exc:
+                logger.error("trial ledger 写入失败: %s", exc)
+                raise RuntimeError(f"trial ledger 写入失败（登记即承诺，中止）: {exc}") from exc
+
+        n_attempts, n_trials = len(units), len(sharpes)
+        mean, std = compute_trial_stats(sharpes)
+        if n_trials == 0:
+            status = "skipped_no_valid_trials"
+            # 成功但无效 → skipped；失败行已在循环内登记，不重建整表（D-4）
+            for pid in engines:
+                backfill[pid] = {
+                    "status": "skipped",
+                    "error": None,
+                    "manifest_sha256_pre": None,
+                    "manifest_sha256_post": None,
+                    "input_fingerprint_pre": None,
+                    "input_fingerprint_post": None,
+                }
+        else:
+            ctx = TrialsContext(search_id, n_attempts, n_trials, mean, std)
+            for pid, engine in engines.items():
+                try:
+                    results[pid] = engine.refresh_results(trials_context=ctx)
+                    post_sha, post_fp = self._manifest_snapshot(Path(engine.cfg.output_dir))
+                    pre_sha, pre_fp = pre_snapshots.get(pid, (None, None))
+                    backfill[pid] = {
+                        "status": "applied",
+                        "error": None,
+                        "manifest_sha256_pre": pre_sha,
+                        "manifest_sha256_post": post_sha,
+                        "input_fingerprint_pre": pre_fp,
+                        "input_fingerprint_post": post_fp,
+                    }
+                except Exception as exc:  # noqa: BLE001 —— 保留原产物（D-9）
+                    logger.error("参数组合 %s 回填失败: %s", pid, exc)
+                    backfill[pid] = {
+                        "status": "failed",
+                        "error": str(exc),
+                        "manifest_sha256_pre": None,
+                        "manifest_sha256_post": None,
+                        "input_fingerprint_pre": None,
+                        "input_fingerprint_post": None,
+                    }
+            status = "completed"
+
+        try:
+            summary_path = ledger.finalize(
+                n_attempts=n_attempts,
+                n_trials=n_trials,
+                n_success_but_invalid=invalid,
+                mean=mean,
+                std=std,
+                status=status,
+                backfill=backfill,
+            )
+        except OSError as exc:
+            logger.error("trial ledger finalize 失败: %s", exc)
+            raise RuntimeError(f"trial ledger 写入失败（登记即承诺，中止）: {exc}") from exc
+
+        self.results.update(results)
+        self.last_search = SearchSummary(
+            search_id=search_id,
+            n_attempts=n_attempts,
+            n_trials=n_trials,
+            n_success_but_invalid=invalid,
+            mean=mean,
+            std=std,
+            status=status,
+            ledger_dir=str(ledger.ledger_dir),
+            summary_path=str(summary_path),
+        )
+        return results
 
     def compare_results(self, results: Optional[dict[str, Any]] = None) -> pd.DataFrame:
         """对比回测结果
