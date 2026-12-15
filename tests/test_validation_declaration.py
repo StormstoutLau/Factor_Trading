@@ -73,11 +73,19 @@ def test_declaration_present(tmp_path):
 
 
 def test_capability_flags_are_false(tmp_path):
-    """PIT 与多重检验未实现；基准能力见 benchmark 声明。"""
+    """PIT 未实现；多重检验能力具备但本 run 未登记 trials → per-run corrected=False（U-P051b-8）。"""
     declaration = _run(tmp_path)["additional_info"]["validation_declaration"]
 
     assert declaration["pit_data"] is False
-    assert declaration["multiple_testing"] == {"corrected": False, "n_trials": None}
+    # L3（U-P051b-8）：2 键 → 6 键加法式扩张，默认形态全 None / corrected False
+    assert declaration["multiple_testing"] == {
+        "corrected": False,
+        "n_trials": None,
+        "n_attempts": None,
+        "method": None,
+        "dsr": None,
+        "search_id": None,
+    }
     assert declaration["benchmark"]["comparable"] is False
     assert declaration["out_of_sample"]["walk_forward_available"] is True
     assert declaration["out_of_sample"]["used_in_this_run"] is False

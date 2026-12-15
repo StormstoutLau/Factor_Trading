@@ -81,7 +81,8 @@ from core.diagnostics import DayErrorCollector
 from core.rebalance import build_trigger
 from core.risk_manager import MarkToMarketPolicy
 from core.risk_overlay import apply_overlay
-from core.tracker import PositionTracker
+from core.tracker import PortfolioSnapshot, PositionTracker
+from core.trials import TrialsContext, TrialsResult, evaluate_trials, snapshot_returns
 from core.validation import build_research_watermark, build_validation_declaration
 from filter.limit_rules import RULESET_VERSION, unknown_board_count
 from filter.universe_filter_clean import UniverseFilter, UniverseFilterConfig
@@ -336,6 +337,36 @@ class BacktestEngineV2:
                 else False
             )
             validate_benchmark_source(benchmark_source, mktcap_available=mktcap_available)
+
+        # 试验上下文校验（U-P051b-8）：非法即 ValueError，不静默降级（X7）
+        trials_context = self.cfg.trials
+        if trials_context is not None:
+            if not isinstance(trials_context, TrialsContext):
+                raise ValueError(
+                    "cfg.trials 必须为 TrialsContext；dict 形态请用 "
+                    "BacktestConfig.create_from_dict 构造"
+                )
+            if not trials_context.search_id:
+                raise ValueError("cfg.trials.search_id 不能为空")
+            if trials_context.n_attempts < 1:
+                raise ValueError(
+                    f"cfg.trials.n_attempts 必须 >= 1，当前={trials_context.n_attempts}"
+                )
+            if not 1 <= trials_context.n_trials <= trials_context.n_attempts:
+                raise ValueError(
+                    "cfg.trials 必须满足 1 <= n_trials <= n_attempts，当前 "
+                    f"n_trials={trials_context.n_trials}, n_attempts={trials_context.n_attempts}"
+                )
+            if trials_context.trial_sharpe_ratio_std < 0:
+                raise ValueError(
+                    "cfg.trials.trial_sharpe_ratio_std 必须 >= 0，当前="
+                    f"{trials_context.trial_sharpe_ratio_std}"
+                )
+            if trials_context.annualization_days <= 0:
+                raise ValueError(
+                    "cfg.trials.annualization_days 必须 > 0，当前="
+                    f"{trials_context.annualization_days}"
+                )
 
         # 2. 股票池过滤器
         if self._injected_universe is not None:
@@ -2343,6 +2374,15 @@ class BacktestEngineV2:
             mktcap=dm.mktcap if benchmark_source == BENCHMARK_UNIVERSE_MKTCAP else None,
         )
 
+    def _resolve_trials_result(self, snapshots: list[PortfolioSnapshot]) -> TrialsResult:
+        """构造多重检验校正结果（U-P051b-8）；未登记 trials → 全 ``None`` / ``corrected=False``。"""
+        context = self.cfg.trials
+        if context is None:
+            return evaluate_trials([], None, risk_free_rate_annual=self.cfg.risk_free_rate)
+        return evaluate_trials(
+            snapshot_returns(snapshots), context, risk_free_rate_annual=self.cfg.risk_free_rate
+        )
+
     def _generate_results(self) -> dict[str, Any]:
         """生成回测结果"""
         if self.tracker is None or self.executor is None:
@@ -2367,7 +2407,11 @@ class BacktestEngineV2:
             output_dir,
             risk_free_rate=self.cfg.risk_free_rate,
             benchmark_returns=benchmark_returns,
+            # G-15 闭合点（Step 4 P1-4）：不传则 txt banner 与 additional_info 水印会不一致
+            trials_context=self.cfg.trials,
         )
+
+        trials_result = self._resolve_trials_result(snapshots)
 
         benchmark_metrics = report_data["metrics"]
         benchmark_periods = int(benchmark_metrics.get("benchmark_periods", 0))
@@ -2414,6 +2458,18 @@ class BacktestEngineV2:
         if benchmark_info is not None:
             additional_info["benchmark"] = benchmark_info
 
+        # 试验登记汇总（U-P051b-8）：仅登记时出现；全部为标量，不含逐条明细（O-2）
+        if self.cfg.trials is not None:
+            additional_info["trials"] = {
+                "search_id": trials_result.search_id,
+                "n_attempts": trials_result.n_attempts,
+                "n_trials": trials_result.n_trials,
+                "sr0": trials_result.sr0,
+                "dsr": trials_result.dsr,
+                "method": trials_result.method,
+                "corrected": trials_result.corrected,
+            }
+
         # 不变量校验（P-011 D2）：默认 report 仅附诊断字段，不中断回测
         invariant_mode = self.cfg.invariant_mode
         if invariant_mode != "off" and snapshots:
@@ -2441,10 +2497,13 @@ class BacktestEngineV2:
             execution_timing=execution_timing,
             benchmark_configured=self.cfg.benchmark is not None,
             benchmark_applied=benchmark_applied,
+            multiple_testing_result=trials_result,
         )
 
-        # 研究内参水印（A-13）：能力常量派生；独立调用而非读 report_data（D-A13-6 mock 兼容）
-        additional_info["research_watermark"] = build_research_watermark()
+        # 研究内参水印（A-13）：能力常量 + per-run 入参派生；独立调用而非读 report_data（D-A13-6 mock 兼容）
+        additional_info["research_watermark"] = build_research_watermark(
+            multiple_testing_applied=trials_result.corrected
+        )
 
         # 指标口径声明（P-011 D5 / DESIGN §5.4）：rf 用运行时值覆盖默认
         additional_info["metrics_method"] = {

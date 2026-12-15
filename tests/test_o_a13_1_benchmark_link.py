@@ -282,6 +282,7 @@ def test_oa13_08_contract_locks_preserved(tmp_path):
         "output_dir",
         "risk_free_rate",
         "benchmark_returns",
+        "trials_context",
     ]
     analyzer_parameters = list(inspect.signature(PerformanceAnalyzer.generate_report).parameters)
     assert analyzer_parameters == ["self", "output_dir"]

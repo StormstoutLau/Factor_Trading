@@ -22,6 +22,7 @@ from core.config import BacktestConfig, OptimizerConfig, RebalanceConfig
 from core.engine_v2 import BacktestEngineV2
 from core.metrics import compute_metrics
 from core.tracker import PortfolioSnapshot
+from core.trials import TrialsContext
 from core.validation import (
     RESEARCH_WATERMARK_TEXT,
     build_research_watermark,
@@ -99,10 +100,11 @@ def test_t_a13_01_default_watermark_structure():
 
 
 def test_t_a13_02_watermark_disappears_when_capabilities_supported(monkeypatch):
+    """L6（U-P051b-8）：能力具备 **且** 本 run 已应用校正 → 水印消失（精确形态）。"""
     monkeypatch.setattr(validation, "BENCHMARK_SUPPORTED", True)
     monkeypatch.setattr(validation, "MULTIPLE_TESTING_SUPPORTED", True)
 
-    assert build_research_watermark() == {
+    assert build_research_watermark(multiple_testing_applied=True) == {
         "required": False,
         "text": None,
         "reasons": [],
@@ -110,16 +112,26 @@ def test_t_a13_02_watermark_disappears_when_capabilities_supported(monkeypatch):
     }
 
 
-def test_t_a13_03_requires_watermark_four_combinations(monkeypatch):
-    for benchmark, multiple, expected in (
-        (False, False, True),
-        (True, False, True),
-        (False, True, True),
-        (True, True, False),
-    ):
+def test_t_a13_03_requires_watermark_eight_combinations(monkeypatch):
+    """L6 八行真值表：能力（B / M）× per-run applied（A）；原 4 组合语义全部保留。"""
+    rows = (
+        (True, True, True, False, []),
+        (True, True, False, True, ["multiple_testing_unsupported"]),
+        (True, False, True, True, ["multiple_testing_unsupported"]),
+        (True, False, False, True, ["multiple_testing_unsupported"]),
+        (False, True, True, True, ["benchmark_unsupported"]),
+        (False, True, False, True, ["benchmark_unsupported", "multiple_testing_unsupported"]),
+        (False, False, True, True, ["benchmark_unsupported", "multiple_testing_unsupported"]),
+        (False, False, False, True, ["benchmark_unsupported", "multiple_testing_unsupported"]),
+    )
+    for benchmark, multiple, applied, expected_required, expected_reasons in rows:
         monkeypatch.setattr(validation, "BENCHMARK_SUPPORTED", benchmark)
         monkeypatch.setattr(validation, "MULTIPLE_TESTING_SUPPORTED", multiple)
-        assert requires_research_watermark() is expected
+        assert requires_research_watermark(multiple_testing_applied=applied) is expected_required
+        assert (
+            build_research_watermark(multiple_testing_applied=applied)["reasons"]
+            == expected_reasons
+        )
 
 
 def test_t_a13_04_text_report_has_watermark_banner(tmp_path):
@@ -137,10 +149,14 @@ def test_t_a13_04_text_report_has_watermark_banner(tmp_path):
 
 
 def test_t_a13_05_no_banner_when_capabilities_supported(tmp_path, monkeypatch):
+    """L6：能力具备且本 run 已应用校正 → txt 无 banner（U-P051b-8 per-run 化）。"""
     monkeypatch.setattr(validation, "BENCHMARK_SUPPORTED", True)
     monkeypatch.setattr(validation, "MULTIPLE_TESTING_SUPPORTED", True)
 
-    report_data = generate_report(_snapshots(), _empty_trades(), tmp_path)
+    analyzer = PerformanceAnalyzer()
+    analyzer.set_data(_snapshots(), _empty_trades())
+    analyzer.set_trials_context(TrialsContext("a13-05", 10, 5, 0.0, 0.02))
+    report_data = analyzer.generate_report(tmp_path)
 
     report_path = tmp_path / "performance_report.txt"
     lines = report_path.read_text(encoding="utf-8").splitlines()
@@ -202,6 +218,7 @@ def test_t_a13_10_watermark_reproducible_and_signature_stable():
         "output_dir",
         "risk_free_rate",
         "benchmark_returns",
+        "trials_context",
     ]
     analyzer_signature = inspect.signature(PerformanceAnalyzer.generate_report)
     assert list(analyzer_signature.parameters) == ["self", "output_dir"]

@@ -22,6 +22,7 @@
 11. [再平衡触发模块 (rebalance.py)](#11-再平衡触发模块-rebalancepy)
 12. [回测引擎 (engine_v2.py)](#12-回测引擎-enginev2py)
 13. [性能分析模块 (analytics.py)](#13-性能分析模块-analyticspy)
+    - [13.2 试验登记与多重检验校正 (core/trials.py)](#132-试验登记与多重检验校正-coretrialspyu-p051b-8)
 14. [项目运行方式](#14-项目运行方式)
 15. [依赖关系汇总](#15-依赖关系汇总)
 
@@ -762,8 +763,15 @@ class RebalanceCalendar:
 | CSV报告 | `_generate_csv_report()` | `performance_metrics.csv` |
 | 研究内参水印 | `core.validation.build_research_watermark()`（A-13） | txt 首部 banner + csv 表头后首数据行 + `report_data["research_watermark"]` |
 | 基准与超额指标 | `core.benchmark.compute_active_metrics()`（O-A13-1） | txt/csv「基准与超额指标」节（仅配置基准且对齐 ≥2 期时出现） |
+| 多重检验校正 | `core.trials.evaluate_trials()`（U-P051b-8） | txt/csv「多重检验校正」节（仅本 run `corrected=True` 时出现：搜索标识 / 试验次数 / 有效试验数 / SR₀ / DSR / 方法） |
 
-> **研究内参水印（A-13）**：缺基准实现或缺多重检验校正时（能力常量派生），上述产物**强制**带水印且不可按调用关闭；`validation_declaration`（10 键）不变，机器可读声明见 `results.additional_info`。
+> **研究内参水印（A-13，U-P051b-8 起为 per-run）**：`build_research_watermark(multiple_testing_applied=...)`
+> 的能力因子为 `BENCHMARK_SUPPORTED` 与 `MULTIPLE_TESTING_SUPPORTED`（语义 = **能力具备**），
+> 但「免水印」还要求本 run 的 `multiple_testing_applied` 为真（= `TrialsResult.corrected`）。
+> **未登记 trials 的 run 仍带水印**（fail-safe）；reason 键名保持 `multiple_testing_unsupported`，
+> 其文案已改写为「仅覆盖 DSR…未登记 trials 的 run 不视为已校正」。
+> `validation_declaration`（仍 10 键）中 `multiple_testing` 为 **6 键**：
+> `corrected` / `n_trials` / `n_attempts` / `method` / `dsr` / `search_id`。
 
 > **基准与超额指标（O-A13-1）**：`BacktestConfig.benchmark` 取 `universe_equal_weight` /
 > `universe_mktcap_weight` 时，报告追加基准与同期组合收益、算术/几何超额、年化主动收益、
@@ -781,9 +789,42 @@ class RebalanceCalendar:
 def generate_report(snapshots: list[PortfolioSnapshot], trades_df: pd.DataFrame,
                     output_dir: Path, *,
                     risk_free_rate: float = 0.03,
-                    benchmark_returns: pd.Series | None = None) -> dict[str, Any]:
-    """一站式生成完整回测报告（可选基准序列 → 相对指标）"""
+                    benchmark_returns: pd.Series | None = None,
+                    trials_context: TrialsContext | None = None) -> dict[str, Any]:
+    """一站式生成完整回测报告（可选基准序列 → 相对指标；可选试验上下文 → 多重检验校正）"""
 ```
+
+### 13.2 试验登记与多重检验校正（`core/trials.py`，U-P051b-8）
+
+纯函数核（无 I/O / 无全局写 / 无随机源）。输入是**调用方自报的汇总统计**，不是逐条试验明细
+（逐条 ledger 属 O-1/O-2）。全部量为 **per-period（非年化）**，与 `core/metrics.py` 的年化口径不同名不同量级。
+
+| 符号 | 口径（`TRIALS_METHOD` 9 键逐条可查） |
+|---|---|
+| `snapshot_returns` | `nav(date, keep="last").pct_change().dropna()`——analytics 基准分支与 trials 路径**共用**（DV-2） |
+| `per_period_sharpe` | `mean(r - rf_p) / std(r, ddof=1)`；`rf_p = risk_free_rate_annual / annualization_days`；**非** `METRICS_METHOD.sharpe_ratio` |
+| `expected_max_sharpe_ratio`（SR₀） | `μ + σ[(1-γ)Z⁻¹(1-1/N) + γZ⁻¹(1-1/(N·e))]`，γ = Euler-Mascheroni = `0.5772156649015329`；**`N==1` 或 `σ==0` 先返回 μ**（否则 `Z⁻¹(0) = -inf`） |
+| `probabilistic_sharpe_ratio`（PSR） | `Z[(sr - sr_bench)·√(T-1) / √(1 - γ₃·sr + (γ₄-1)/4·sr²)]`；`γ₃=skew(bias=False)`、`γ₄=**Pearson** kurtosis(fisher=False, bias=False, 正态=3)`；`T<3` / 零离散 / 方差调整 ≤0 → `NaN` |
+| `deflated_sharpe_ratio`（DSR） | `PSR(SR₀)`，`SR₀` 恒用 `trial_sharpe_ratio_mean=0.0`（DSR 调用约定） |
+| `trial_sharpe_ratio_std` | **ddof=0**（总体标准差；试验集合为穷举）；该口径敏感（同一数据 ddof=0/1 的 SR₀ 差 41.4%） |
+| `n_trials` / `n_attempts` | 有效试验数 / 审计次数（含失败）；`1 ≤ n_trials ≤ n_attempts` 由守卫强制 |
+
+`evaluate_trials(returns, context, *, risk_free_rate_annual)` 的七分支（`method` 五值）：
+
+| 条件 | `n_trials` | `sr0` | `method` | `corrected` |
+|---|---|---|---|---|
+| `context is None`（未登记） | `None` | `None` | `None` | **False** |
+| `n_attempts == 1`（真无搜索）且 PSR 有限 | `1` | `0.0` | `none_single_trial` | True |
+| `n_attempts >= 2` 且 `n_trials == 1` | `1` | `None` | `insufficient_trials` | **False**（fail-safe） |
+| `n_trials >= 2` 且 `σ > 0` 且 DSR 有限 | `N` | `f(N,σ,μ=0)` | `dsr` | True |
+| `n_trials >= 2` 且 `σ == 0` | `N` | `0.0` | `no_dispersion` | True（校正在数值上恒等） |
+| 有效试验数为 0 | `0` | `None` | `None` | **False** |
+| 任一分支 `NaN` | 按分支 | 按分支 | 按分支 | **False** |
+
+> **`corrected=True` 的边界**：只表示「本 run 已完成校正计算并得到有限 DSR」，**不表示**校正后显著
+> （判据是 `np.isfinite(dsr)`，DSR=0.02 与 0.98 在布尔面无差别）。显著与否看 `dsr` 数值与 0.95 门槛。
+> **接入**：`BacktestConfig.trials`（`create_from_dict` 的 dict 分支**强制** `trial_sharpe_ratio_std`）→
+> 引擎 `setup()` 校验 → `generate_report(..., trials_context=...)` + `additional_info["trials"]`（7 键）。
 
 ---
 

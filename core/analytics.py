@@ -22,6 +22,7 @@ import seaborn as sns
 from core.benchmark import compute_active_metrics
 from core.metrics import DEFAULT_RISK_FREE_RATE, compute_metrics
 from core.tracker import PortfolioSnapshot
+from core.trials import TrialsContext, TrialsResult, evaluate_trials, snapshot_returns
 from core.validation import build_research_watermark
 
 logger = logging.getLogger(__name__)
@@ -46,6 +47,7 @@ class PerformanceAnalyzer:
         self.snapshots: list[PortfolioSnapshot] = []
         self.trades_df: Optional[pd.DataFrame] = None
         self.benchmark_returns: Optional[pd.Series] = None
+        self.trials_context: Optional[TrialsContext] = None
         self.risk_free_rate = float(risk_free_rate)
         logger.info("性能分析器初始化完成")
 
@@ -63,6 +65,13 @@ class PerformanceAnalyzer:
     def set_benchmark_returns(self, returns: pd.Series) -> None:
         """注入基准日收益（可选；未注入 = 现状路径）。"""
         self.benchmark_returns = returns
+
+    def set_trials_context(self, context: Optional[TrialsContext]) -> None:
+        """注入试验上下文（U-P051b-8；可选；未注入 = 不做多重检验校正）。
+
+        用 setter 而非给 ``generate_report`` 加形参，保住方法签名锁（DESIGN D-10）。
+        """
+        self.trials_context = context
 
     def calculate_performance_metrics(self) -> dict[str, Any]:
         """计算性能指标
@@ -129,13 +138,13 @@ class PerformanceAnalyzer:
         # 交易指标
         trade_metrics = self._calculate_trade_metrics()
 
-        # 基准与超额指标（O-A13-1）：仅注入基准时计算；同日快照保留最后一条
+        # 基准与超额指标（O-A13-1）：仅注入基准时计算；组合收益口径统一走 core.trials.snapshot_returns
+        # （U-P051b-8 DV-2：与本批 trials 路径共用同一 helper，行为不变）
         active_metrics: dict[str, float | int] = {}
         if self.benchmark_returns is not None:
-            nav = pd.Series(total_values, index=pd.DatetimeIndex(dates))
-            nav = nav[~nav.index.duplicated(keep="last")]
-            portfolio_returns = nav.pct_change().dropna()
-            active_metrics = compute_active_metrics(portfolio_returns, self.benchmark_returns)
+            active_metrics = compute_active_metrics(
+                snapshot_returns(self.snapshots), self.benchmark_returns
+            )
 
         return {
             # 收益指标
@@ -359,8 +368,15 @@ class PerformanceAnalyzer:
         # 计算性能指标
         metrics = self.calculate_performance_metrics()
 
-        # 研究内参水印（A-13）：由能力常量派生，所有调用方强制生效（D-A13-5）
-        watermark = build_research_watermark()
+        # 多重检验校正（U-P051b-8）：未登记 trials → corrected=False，零新增行为
+        trials_result = evaluate_trials(
+            snapshot_returns(self.snapshots),
+            self.trials_context,
+            risk_free_rate_annual=self.risk_free_rate,
+        )
+
+        # 研究内参水印（A-13）：由能力常量 + per-run 入参派生，所有调用方强制生效（D-A13-5）
+        watermark = build_research_watermark(multiple_testing_applied=trials_result.corrected)
 
         # 生成图表
         performance_chart_path = output_dir / "performance_chart.png"
@@ -371,11 +387,11 @@ class PerformanceAnalyzer:
 
         # 生成文本报告
         report_path = output_dir / "performance_report.txt"
-        self._generate_text_report(metrics, report_path, watermark)
+        self._generate_text_report(metrics, report_path, watermark, trials_result)
 
         # 生成CSV报告
         csv_report_path = output_dir / "performance_metrics.csv"
-        self._generate_csv_report(metrics, csv_report_path, watermark)
+        self._generate_csv_report(metrics, csv_report_path, watermark, trials_result)
 
         report_data = {
             "metrics": metrics,
@@ -395,6 +411,7 @@ class PerformanceAnalyzer:
         metrics: dict[str, Any],
         output_path: Path,
         watermark: Optional[Mapping[str, Any]] = None,
+        trials_result: Optional[TrialsResult] = None,
     ):
         """生成文本报告
 
@@ -402,6 +419,7 @@ class PerformanceAnalyzer:
             metrics: 性能指标
             output_path: 输出路径
             watermark: 研究内参水印（A-13；``required`` 为真时写首部 banner）
+            trials_result: 试验校正结果（U-P051b-8；仅 ``corrected`` 为真时写「多重检验校正」节）
         """
         with open(output_path, "w", encoding="utf-8") as f:
             if watermark and watermark.get("required"):
@@ -469,11 +487,23 @@ class PerformanceAnalyzer:
             f.write(f"换手率: {metrics.get('turnover_rate', 0):.2%}\n")
             f.write(f"平均交易成本: {metrics.get('avg_trade_cost', 0):.2f}\n")
 
+            # 多重检验校正（U-P051b-8）：仅本 run 真的完成校正时出现
+            if trials_result is not None and trials_result.corrected:
+                f.write("\n多重检验校正\n")
+                f.write("-" * 20 + "\n")
+                f.write(f"搜索标识: {trials_result.search_id}\n")
+                f.write(f"试验次数（含失败）: {trials_result.n_attempts}\n")
+                f.write(f"有效试验数: {trials_result.n_trials}\n")
+                f.write(f"期望最大 Sharpe（SR₀）: {trials_result.sr0:.6f}\n")
+                f.write(f"偏差校正后 Sharpe 概率（DSR）: {trials_result.dsr:.6f}\n")
+                f.write(f"方法: {trials_result.method}\n")
+
     def _generate_csv_report(
         self,
         metrics: dict[str, Any],
         output_path: Path,
         watermark: Optional[Mapping[str, Any]] = None,
+        trials_result: Optional[TrialsResult] = None,
     ):
         """生成CSV报告
 
@@ -481,9 +511,10 @@ class PerformanceAnalyzer:
             metrics: 性能指标
             output_path: 输出路径
             watermark: 研究内参水印（A-13；``required`` 为真时写表头后首数据行）
+            trials_result: 试验校正结果（U-P051b-8；仅 ``corrected`` 为真时写「多重检验校正」节）
         """
-        # 准备CSV数据
-        csv_data = []
+        # 准备CSV数据（列 2 既可能是数值也可能是文本；显式 Any 避免 mypy 推断成 list[str]）
+        csv_data: list[list[Any]] = []
 
         # 研究内参水印（A-13）：表头后第一数据行（D-A13-8）
         if watermark and watermark.get("required"):
@@ -545,6 +576,17 @@ class PerformanceAnalyzer:
         csv_data.append(["换手率", f"{metrics.get('turnover_rate', 0):.2%}", ""])
         csv_data.append(["平均交易成本", f"{metrics.get('avg_trade_cost', 0):.2f}", ""])
 
+        # 多重检验校正（U-P051b-8）：仅本 run 真的完成校正时出现
+        if trials_result is not None and trials_result.corrected:
+            csv_data.append(["", "", ""])
+            csv_data.append(["多重检验校正", "", ""])
+            csv_data.append(["搜索标识", trials_result.search_id, ""])
+            csv_data.append(["试验次数（含失败）", trials_result.n_attempts, ""])
+            csv_data.append(["有效试验数", trials_result.n_trials, ""])
+            csv_data.append(["期望最大 Sharpe（SR₀）", f"{trials_result.sr0:.6f}", ""])
+            csv_data.append(["偏差校正后 Sharpe 概率（DSR）", f"{trials_result.dsr:.6f}", ""])
+            csv_data.append(["方法", trials_result.method, ""])
+
         # 写入CSV
         df = pd.DataFrame(csv_data, columns=["指标名称", "数值", "备注"])
         df.to_csv(output_path, index=False, encoding="utf-8-sig")
@@ -557,6 +599,7 @@ def generate_report(
     *,
     risk_free_rate: float = DEFAULT_RISK_FREE_RATE,
     benchmark_returns: Optional[pd.Series] = None,
+    trials_context: Optional[TrialsContext] = None,
 ) -> dict[str, Any]:
     """生成回测报告
 
@@ -566,6 +609,7 @@ def generate_report(
         output_dir: 输出目录
         risk_free_rate: 年化无风险利率（P-011 D5）
         benchmark_returns: 基准日收益序列（可选；None = 不输出相对指标）
+        trials_context: 试验上下文（U-P051b-8；可选；None = 不做多重检验校正）
 
     Returns:
         报告数据
@@ -574,4 +618,6 @@ def generate_report(
     analyzer.set_data(snapshots, trades_df)
     if benchmark_returns is not None:
         analyzer.set_benchmark_returns(benchmark_returns)
+    if trials_context is not None:
+        analyzer.set_trials_context(trials_context)
     return analyzer.generate_report(output_dir)

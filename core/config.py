@@ -17,6 +17,7 @@ if TYPE_CHECKING:  # 仅类型检查期导入，避免运行期循环（engine �
     from core.risk_overlay import RiskOverlayConfig
     from core.sizing import SizingConfig
     from core.stops import StopConfig
+    from core.trials import TrialsContext
 
 
 class ExecutionPriceType(str, Enum):
@@ -523,6 +524,9 @@ class BacktestConfig:
     # 止损止盈（U-P061-7）；None = 零行为变更（不评估、不下单、trace 不变）
     stops: "StopConfig | None" = None
 
+    # 试验上下文（U-P051b-8）；None = 未登记 → 水印保留（fail-safe）
+    trials: "TrialsContext | None" = None
+
     # 期货账目 / 股票负持仓（P-050）；全部默认关闭 → 零行为变更
     allow_negative_stock_positions: bool = False  # 股票负持仓研究模式（仅 STOCK 生效）
     settlement_file: Path | None = None  # 期货结算价文件；None = 用收盘价打标 proxy
@@ -593,6 +597,7 @@ class BacktestConfig:
         data = dict(config_dict)
         sentinel = object()
         stops_raw = data.pop("stops", sentinel)
+        trials_raw = data.pop("trials", sentinel)
 
         config = cls()
         if stops_raw is not sentinel:
@@ -604,6 +609,33 @@ class BacktestConfig:
                 config.stops = StopConfig(**stops_raw)
             else:
                 config.stops = stops_raw
+        # U-P051b-8：trials 默认 None，同型 dict → TrialsContext 构造分支（Step 6 复审 P2-2）
+        if trials_raw is not sentinel:
+            if trials_raw is None:
+                config.trials = None
+            elif isinstance(trials_raw, dict):
+                from core.metrics import ANNUALIZATION_DAYS
+                from core.trials import TrialsContext
+
+                # Step 10 审计 P2-1：σ 缺失不得静默默认 0.0（会落入 no_dispersion 分支并
+                # 宣称 corrected=True，违反「不静默降级」）；标准差必须由调用方显式提供
+                if "trial_sharpe_ratio_std" not in trials_raw:
+                    raise ValueError(
+                        "trials 配置缺少 trial_sharpe_ratio_std：该值决定 SR0 的试验离散度，"
+                        "不得默认 0.0（零离散会使校正在数值上退化为恒等）"
+                    )
+                config.trials = TrialsContext(
+                    search_id=str(trials_raw["search_id"]),
+                    n_attempts=int(trials_raw["n_attempts"]),
+                    n_trials=int(trials_raw["n_trials"]),
+                    trial_sharpe_ratio_mean=float(trials_raw.get("trial_sharpe_ratio_mean", 0.0)),
+                    trial_sharpe_ratio_std=float(trials_raw["trial_sharpe_ratio_std"]),
+                    annualization_days=int(
+                        trials_raw.get("annualization_days", ANNUALIZATION_DAYS)
+                    ),
+                )
+            else:
+                config.trials = trials_raw
         update_config(config, data)
         return config
 
