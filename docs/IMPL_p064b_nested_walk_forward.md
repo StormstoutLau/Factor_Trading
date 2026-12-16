@@ -2,7 +2,7 @@
 
 > **批次**：P-064b（P-064 三批第二批；U-1 用户裁决 2026-12-16 = B1c）
 > **日期**：2026-12-16
-> **状态**：**Step 5-10 完成**（2026-12-16）：Step 6 实施复审首轮 FAIL（1 P1 / 9 P2 / P3）→ 全部落回 → 第 2 轮复验 **PASS（0 P1 / 0 P2）**；Step 9 TDD 落码 **20 passed**、门禁 collect **2014** / 全量 **2013 passed + 1 skipped**（416.97s）/ mypy **176·0** / black **380** / lint **3 kept** / lock exit 0 / golden **25** / 新模块覆盖 **98%**；**Step 10 独立审计 PASS-WITH-COMMENTS（0 P1 / 0 P2 / 5 P3 全落回）**（CHECKLIST §12）。C-1..C-4 / S0-S4 / 16 接口 / T-1..T-20 / 低效排除 10 行 / DV-1..DV-4 / N-1..N-8 / 版本核验表（§10）定稿；**未提交**（需用户显式授权）。
+> **状态**：**Step 5-10 完成**（2026-12-16）：Step 6 实施复审首轮 FAIL（1 P1 / 9 P2 / P3）→ 全部落回 → 第 2 轮复验 **PASS（0 P1 / 0 P2）**；Step 9 TDD 落码 **20 passed**、门禁 collect **2014** / 全量 **2013 passed + 1 skipped**（416.97s）/ mypy **176·0** / black **380** / lint **3 kept** / lock exit 0 / golden **25** / 新模块覆盖 **98%**；**Step 10 独立审计 PASS-WITH-COMMENTS（0 P1 / 0 P2 / 5 P3 全落回）**（CHECKLIST §12）。C-1..C-4 / S0-S4 / 16 接口 / T-1..T-20 / 低效排除 10 行 / DV-1..DV-4 / N-1..N-8 / 版本核验表（§10）定稿；**已提交 `0097f7a` 并推送 `origin/master`（`eefb781..0097f7a`，2026-12-16 用户授权）**；工作区干净。
 > **上游**：[DESIGN_p064b](DESIGN_p064b_nested_walk_forward.md)（Step 3-4 完成；Step 4 反方复审 **PASS-WITH-COMMENTS 0 P1/6 P2/8 P3 全落回**，§12）／[RESEARCH_p064b](RESEARCH_p064b_nested_walk_forward.md)（Step 1-2 PASS-WITH-COMMENTS）
 > **下游**：[CHECKLIST_p064b](CHECKLIST_p064b_nested_walk_forward.md)（Step 7-10 完成；Step 10 审计 PASS-WITH-COMMENTS 0 P1/0 P2/5 P3 全落回，§12）
 > **基线**：`eefb781`（干净树）；collect **1994** / 全量 **1993 passed + 1 skipped** / mypy **175 files 0** / black **377 unchanged** / lint **3 kept** / `uv lock --check` exit 0 / golden **25**

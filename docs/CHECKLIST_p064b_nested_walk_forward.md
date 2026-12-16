@@ -2,7 +2,7 @@
 
 > **批次**：P-064b（P-064 三批第二批；U-1 用户裁决 2026-12-16 = B1c）
 > **日期**：2026-12-16
-> **状态**：**Step 7-10 完成**（2026-12-16）：Step 9 TDD 落码 20/20 passed、门禁全绿；**Step 10 独立 ADD 审计 + RULE-5 复审 PASS-WITH-COMMENTS（0 P1 / 0 P2 / 5 P3 全落回，§12）**；终态 collect **2014** / 全量 **2013 passed + 1 skipped**（416.97s）/ mypy **176·0** / black **380** / lint **3 kept** / lock exit 0 / golden **25** / 新模块覆盖 **98%**（全量未重采，E5 披露）。实测列按 RULE-1 在执行后回填（§10 / §10.1）。**代码未提交**（提交与推送需用户显式授权）。
+> **状态**：**Step 7-10 完成**（2026-12-16）：Step 9 TDD 落码 20/20 passed、门禁全绿；**Step 10 独立 ADD 审计 + RULE-5 复审 PASS-WITH-COMMENTS（0 P1 / 0 P2 / 5 P3 全落回，§12）**；终态 collect **2014** / 全量 **2013 passed + 1 skipped**（416.97s）/ mypy **176·0** / black **380** / lint **3 kept** / lock exit 0 / golden **25** / 新模块覆盖 **98%**（全量未重采，E5 披露）。实测列按 RULE-1 在执行后回填（§10 / §10.1）。**已提交 `0097f7a` 并推送 `origin/master`（`eefb781..0097f7a`，2026-12-16 用户授权）**；工作区干净。
 > **上游**：[DESIGN_p064b](DESIGN_p064b_nested_walk_forward.md)（Step 4 反方复审 **PASS-WITH-COMMENTS 0 P1/6 P2/8 P3 全落回**）／[IMPL_p064b](IMPL_p064b_nested_walk_forward.md)（Step 6 首轮 FAIL 1 P1/9 P2/P3 全落回 → 第 2 轮复验 **PASS 0 P1/0 P2**，§12.4）
 > **基线（`eefb781`；2026-12-16 实测）**：collect **1994** / 全量 **1993 passed + 1 skipped** / mypy **175 files 0** / black **377 unchanged** / lint-imports **3 kept, 0 broken** / `uv lock --check` exit **0** / `-k golden` **25**
 > **目标终态**：collect **2014**（+20）；全量 **2013 passed + 1 skipped**；mypy **176 files 0**；black **380 unchanged**（377 + 3 新 `.py`）；lint 3 kept；lock exit 0；本批 **20/20**；`core/nested_walk_forward.py` 覆盖率 ≥90%；T-R 全绿；golden **25** 零重录。
@@ -155,7 +155,7 @@
 | **DOC2** | `docs/CODE_WIKI.md` 增补 `core/nested_walk_forward.py` / `run_engine_with_trades` 等条目 | diff | ✅（见 §10.1/§12） |
 | **DOC3** | `docs/PROGRESS.md` §1.4 P-064b 行翻 Step 9-10 完成 + §3.167 追加 Step 7-10 记录；`docs/RESEARCH_p064_selection_bias_mechanisms.md` §1.4 状态同步 | diff | ✅（见 §10.1/§12） |
 | **DOC4** | 四文档头部状态收口（RESEARCH_p064b / DESIGN_p064b / IMPL_p064b / CHECKLIST_p064b） | diff | ✅（见 §10.1/§12） |
-| **DOC5** | 提交状态：**不提交**（提交/推送需用户显式授权） | `git status` / 对话记录 | ✅（见 §10.1/§12） |
+| **DOC5** | 提交状态：**已提交 `0097f7a` 并推送 `origin/master`**（2026-12-16 用户授权；零夹带） | `git status` / 对话记录 | ✅（见 §10.1/§12） |
 
 ---
 
@@ -170,7 +170,7 @@
 
 ---
 
-## 10. 实测记录（2026-12-16 Step 9 回填；Step 10 待续）
+## 10. 实测记录（2026-12-16 Step 9-10 回填）
 
 > 按 RULE-1 禁预填：以下读数均在 Step 9 执行后回填（Step 10 修复后复跑见 §10.1）。
 
@@ -229,7 +229,7 @@
 
 ---
 
-## 12. Step 10 审查验收（2026-12-16 执行完毕；代码未提交）
+## 12. Step 10 审查验收（2026-12-16 执行完毕；已提交 0097f7a）
 
 - **独立审计**：只读 general-purpose 子代理执行 ADD 四阶段审计 + RULE-5 定点复审（未读作者探针，自写探针仅落 `%TEMP%\p064b_step10\`；仓内零修改），裁定 **PASS-WITH-COMMENTS（0 P1 / 0 P2 / 5 P3）**；独立重放门禁与本方读数逐项一致（collect 2014 / 本批 20 passed / golden 25 / mypy 176·0 / black 380 / lint 3 kept / lock exit 0 / T-R 117 passed / 覆盖 96%）；全量未重放（如实披露，作者终态见 §10.1）。
 - **ADD 四阶段结论**：① 需求追溯 D-1..D-14 / INV-1..INV-12 / 接口 16 项 / T-1..T-20 / L1..L10 / N-1..N-8 / O-1..O-5 全落地、签名与 DESIGN §6 逐项一致，无未登记隐藏行为；② 不变式独立探针（splitter fuzz、聚合对拍 50 组、cache 键隔离、gate fail-closed、多 cross 声明顺序、全 skip benchmark 等）0 违约，Step 6 P1/P2 与 DV-3 落回在位；③ 测试非空壳/非自证，仅余覆盖缺口（P3-2）；④ 范围守卫 N-1/N-3/N-4 grep 0、N-2 禁改 12 路径 diff 空且 `core/oos.py` 仅加法 + 委托、N-5/N-6/N-8 通过。
@@ -240,5 +240,5 @@
   - **P3-4** 文档细节对齐：IMPL §3.2 `_validate_candidate_inputs` 伪码去掉多余 `robust_weights` 参数（实际 6 参，权重独立校验）；DESIGN §3.6 补 `_extract_trades` 非 DataFrame → `LifecycleError`。
   - **P3-5** 文档收口：CHANGELOG / CODE_WIKI §13.5 / PROGRESS §1.4+§3.167 / RESEARCH_p064 §1.4 / 四文档头部状态 / 本 CHECKLIST §10-§12 全部回填。
 - **Step 10 修复后复跑**：本批 **20 passed**（8.71s）；golden **25 passed**；collect **2014**；mypy **176 files 0**；black **380 unchanged**；lint **3 kept, 0 broken**；`uv lock --check` exit 0；T-R **117 passed**（200.31s）；新模块覆盖 **98%**（580 stmts / 13 miss）；全量 **2013 passed + 1 skipped**（416.97s）；读数详见 §10.1。
-- **提交状态**：**未提交**（提交与推送需用户显式授权）；P-064c / P-064a 修复零夹带。
-- **放行**：Step 10 通过（0 P1 / 0 P2 残留；5 P3 全落回），P-064b 收口待用户提交指令。
+- **提交状态**：**已提交 `0097f7a`**（feat(p064b)，12 files +5314/−12）并推送 `origin/master`（`eefb781..0097f7a`，2026-12-16 用户授权）；P-064c / P-064a 修复零夹带；工作区干净。
+- **放行**：Step 10 通过（0 P1 / 0 P2 残留；5 P3 全落回），P-064b 已收口。
