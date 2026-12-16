@@ -17,6 +17,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import math
 import re
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
@@ -32,6 +33,14 @@ BACKFILL_STATUS = ("applied", "skipped", "failed")
 LEDGER_JSONL = "trials.jsonl"
 LEDGER_CSV = "trials.csv"
 LEDGER_SUMMARY = "summary.json"
+_OPTIONAL_RECORD_KEYS = (
+    "code_hash",
+    "model_version",
+    "prompt_hash",
+    "temperature",
+    "data_slice",
+    "prereg_hash",
+)
 _TOKEN_SAFE = re.compile(r"[^A-Za-z0-9._-]")
 _CSV_FIELDS = (
     "param_id",
@@ -126,6 +135,30 @@ def compute_trial_stats(sharpes: Iterable[float]) -> tuple[float, float]:
 
 
 @dataclass(frozen=True)
+class SearchProvenance:
+    """搜索 provenance（P-064a M3；全部可选，未知 → None，不伪造）。"""
+
+    code_hash: str | None = None
+    model_version: str | None = None
+    prompt_hash: str | None = None
+    temperature: float | None = None
+    data_slice: str | None = None
+
+    def __post_init__(self) -> None:
+        for name in ("code_hash", "model_version", "prompt_hash", "data_slice"):
+            value = getattr(self, name)
+            if value is not None and (not isinstance(value, str) or not value.strip()):
+                raise ValueError(f"SearchProvenance.{name} 必须为非空字符串或 None: {value!r}")
+        temp = self.temperature
+        if temp is not None:
+            if isinstance(temp, bool) or not isinstance(temp, (int, float)):
+                raise ValueError(f"SearchProvenance.temperature 必须为有限非负数或 None: {temp!r}")
+            if not math.isfinite(float(temp)) or float(temp) < 0.0:
+                raise ValueError(f"SearchProvenance.temperature 必须为有限非负数或 None: {temp!r}")
+            object.__setattr__(self, "temperature", float(temp))
+
+
+@dataclass(frozen=True)
 class SearchOptions:
     """一次搜索的登记选项（调用方显式传入；``None`` = 不启用登记）。"""
 
@@ -134,6 +167,8 @@ class SearchOptions:
     isolate_outputs: bool = True
     prefix: str = "search"
     resume: bool = False
+    provenance: SearchProvenance | None = None  # P-064a 加法
+    prereg_path: Path | None = None  # P-064a 加法（由 batch 层 load/校验）
 
 
 @dataclass(frozen=True)
@@ -152,6 +187,12 @@ class TrialRecord:
     output_dir: str | None
     started_at: str
     finished_at: str
+    code_hash: str | None = None
+    model_version: str | None = None
+    prompt_hash: str | None = None
+    temperature: float | None = None
+    data_slice: str | None = None
+    prereg_hash: str | None = None
 
 
 @dataclass(frozen=True)
@@ -190,6 +231,9 @@ class TrialLedger:
         """追加一行 JSONL（flush 落盘）；``params`` 走 ``_normalize``（D-14，与指纹同口径）。"""
         payload = asdict(record)
         payload["params"] = _normalize(payload["params"])
+        for key in _OPTIONAL_RECORD_KEYS:
+            if payload.get(key) is None:
+                payload.pop(key, None)
         line = json.dumps(payload, ensure_ascii=False, sort_keys=True)
         with self.jsonl_path.open("a", encoding="utf-8") as handle:
             handle.write(line + "\n")

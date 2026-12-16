@@ -21,8 +21,19 @@ from core.config import BacktestConfig
 from core.engine_v2 import BacktestEngineV2
 from core.interfaces import IDataManager
 from core.metrics import ANNUALIZATION_DAYS
+from core.selection import (
+    PREREG_FILENAME,
+    PreregError,
+    PreregViolationError,
+    ensure_search_before_confirmation,
+    load_preregistration,
+    prereg_fingerprint,
+    validate_candidates_against_prereg,
+    write_preregistration,
+)
 from core.trial_ledger import (
     SearchOptions,
+    SearchProvenance,
     SearchSummary,
     TrialLedger,
     TrialRecord,
@@ -128,7 +139,7 @@ class BatchBacktestEngine:
             units: list[tuple[str, dict[str, Any], Any]] = [
                 (name, {}, (lambda n=name: self._search_factor_config(n))) for name in factor_names
             ]
-            return self._run_search(units, search, engine_kwargs)
+            return self._run_search(units, search, engine_kwargs, kind="factors")
 
         results = {}
 
@@ -203,7 +214,7 @@ class BatchBacktestEngine:
                         (lambda p=param_dict: self._param_config(p)),
                     )
                 )
-            return self._run_search(units, search, engine_kwargs)
+            return self._run_search(units, search, engine_kwargs, kind="grid")
 
         results = {}
 
@@ -293,21 +304,72 @@ class BatchBacktestEngine:
             return sha, None
         return sha, payload.get("input_fingerprint")
 
+    @staticmethod
+    def _format_data_slice(cfg: BacktestConfig, data_fp: str) -> str:
+        """trial 数据切片标识（P-064a）：date 区间 + 数据文件内容指纹。"""
+        return f"{cfg.start_date or '*'}..{cfg.end_date or '*'};data_fp={data_fp}"
+
+    @staticmethod
+    def _data_fp_cache_key(cfg: BacktestConfig) -> tuple[Any, ...]:
+        """data_fingerprint 的输入键（缓存用；覆盖其全部文件字段）。"""
+        return (
+            str(cfg.data_dir),
+            cfg.close_file,
+            cfg.open_file,
+            cfg.high_file,
+            cfg.low_file,
+            cfg.adj_factor_file,
+            cfg.suspend_file,
+            cfg.industry_file,
+            cfg.st_file,
+            cfg.mktcap_file,
+            tuple(cfg.factor_files),
+        )
+
+    @classmethod
+    def _trial_data_fp(cls, cfg: BacktestConfig, cache: dict[tuple[Any, ...], str]) -> str:
+        key = cls._data_fp_cache_key(cfg)
+        if key not in cache:
+            cache[key] = data_fingerprint(cfg)
+        return cache[key]
+
     def _run_search(
         self,
         units: list[tuple[str, dict[str, Any], Any]],
         search: SearchOptions,
         engine_kwargs: dict[str, Any],
+        *,
+        kind: str = "grid",
     ) -> dict[str, Any]:
         """两阶段 search 登记：逐组合真实跑 → 汇总 μ/σ → ``TrialsContext`` 回填 → finalize。
 
         内存预算（O-7）：启用登记时保留全部成功 engine 引用；未传共享 ``data_manager``
         时每个 engine 自建 DataManager（≈ 一份全量数据），大批量网格必须传共享 dm。
+
+        P-064a：``prereg_path`` 在 TrialLedger 之前校验（候选/窗口/入口），通过后把同一
+        预注册副本写入 ``ledger_dir/prereg.json``；``provenance_active`` 门控旧路径零新键。
         """
         if search.resume:
             raise NotImplementedError("search resume 未实现（O-1）：请更换 search_id")
+        if search.prereg_path is not None and kind != "grid":
+            raise PreregViolationError("prereg 仅支持 run_param_grid 参数网格搜索")
         if not units:
             raise ValueError("搜索单元为空：无参数组合可执行")
+
+        prereg = None
+        prereg_hash: str | None = None
+        if search.prereg_path is not None:
+            prereg = load_preregistration(Path(search.prereg_path))
+            validate_candidates_against_prereg(prereg, [params for _, params, _ in units])
+            ensure_search_before_confirmation(
+                prereg,
+                start_date=self.base_config.start_date,
+                end_date=self.base_config.end_date,
+            )
+            prereg_hash = prereg_fingerprint(prereg)
+            target_ledger_dir = Path(search.ledger_dir or Path(self.base_config.output_dir))
+            if (target_ledger_dir / PREREG_FILENAME).exists():
+                raise PreregError("ledger_dir 已含 prereg.json：请更换 ledger_dir")
 
         base_dir = Path(self.base_config.output_dir)
         data_fp = data_fingerprint(self.base_config)
@@ -318,6 +380,24 @@ class BatchBacktestEngine:
             f"{search.prefix}-{datetime.now(timezone.utc):%Y%m%dT%H%M%S}-{grid_fp[:8]}"
         )
         ledger = TrialLedger(search_id, Path(search.ledger_dir or base_dir))
+        if prereg is not None:
+            try:
+                write_preregistration(ledger.ledger_dir / PREREG_FILENAME, prereg)
+            except OSError as exc:
+                raise RuntimeError(f"预注册写入失败（登记即承诺，中止）: {exc}") from exc
+
+        provenance_active = search.provenance is not None or prereg_hash is not None
+        provenance = search.provenance or SearchProvenance()
+        base_data_slice: str | None = None
+        if provenance_active:
+            base_data_slice = (
+                provenance.data_slice
+                if provenance.data_slice is not None
+                else self._format_data_slice(self.base_config, data_fp)
+            )
+        data_fp_cache: dict[tuple[Any, ...], str] = {
+            self._data_fp_cache_key(self.base_config): data_fp
+        }
 
         engines: dict[str, BacktestEngineV2] = {}
         results: dict[str, Any] = {}
@@ -330,12 +410,16 @@ class BatchBacktestEngine:
             started = utc_now_iso()
             status, sharpe, error_kind, error_msg, applied = "success", None, None, None, True
             out_dir: str | None = None
+            data_slice = base_data_slice if provenance_active else None
             try:
                 cfg = factory()
                 unmatched = self._apply_params(cfg, params)
                 if unmatched:
                     logger.warning("参数未命中（param_applied=False）: %s", unmatched)
                     applied = False
+                if provenance_active and provenance.data_slice is None:
+                    trial_fp = self._trial_data_fp(cfg, data_fp_cache)
+                    data_slice = self._format_data_slice(cfg, trial_fp)
                 cfg = self._prepare_trial_config(
                     cfg,
                     search_id=search_id,
@@ -367,12 +451,12 @@ class BatchBacktestEngine:
                 pre_snapshots[param_id] = self._manifest_snapshot(cfg.output_dir)
             except Exception as exc:  # noqa: BLE001 —— 失败必须记账（D-3）
                 status = "failed"
-                kind = (
+                error_category = (
                     "no_snapshots"
                     if isinstance(exc, RuntimeError) and "未产生任何组合快照" in str(exc)
                     else "exception"
                 )
-                error_kind, error_msg = kind, str(exc)
+                error_kind, error_msg = error_category, str(exc)
                 results[param_id] = {"error": str(exc)}
                 logger.error("参数组合 %s 回测失败: %s", param_id, exc)
                 backfill[param_id] = {
@@ -397,6 +481,12 @@ class BatchBacktestEngine:
                 output_dir=out_dir,
                 started_at=started,
                 finished_at=utc_now_iso(),
+                code_hash=provenance.code_hash if provenance_active else None,
+                model_version=provenance.model_version if provenance_active else None,
+                prompt_hash=provenance.prompt_hash if provenance_active else None,
+                temperature=provenance.temperature if provenance_active else None,
+                data_slice=data_slice if provenance_active else None,
+                prereg_hash=prereg_hash if provenance_active else None,
             )
             try:
                 ledger.append(record)

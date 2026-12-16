@@ -24,6 +24,7 @@
 13. [性能分析模块 (analytics.py)](#13-性能分析模块-analyticspy)
     - [13.2 试验登记与多重检验校正 (core/trials.py)](#132-试验登记与多重检验校正-coretrialspyu-p051b-8)
     - [13.3 批量搜索登记账本 (core/trial_ledger.py)](#133-批量搜索登记账本-coretrial_ledgerpy-p-062)
+    - [13.4 选择偏差固定 N 最小集 (core/selection.py + core/negative_control.py)](#134-选择偏差固定-n-最小集coreselectionpy--corenegative_controlpy-p-064a)
 14. [项目运行方式](#14-项目运行方式)
 15. [依赖关系汇总](#15-依赖关系汇总)
 
@@ -834,9 +835,9 @@ def generate_report(snapshots: list[PortfolioSnapshot], trades_df: pd.DataFrame,
 
 | 符号 | 口径 |
 |---|---|
-| `SearchOptions` | `search_id`（None → 自动 `<prefix>-<UTC>-<grid_fp[:8]>`）/ `ledger_dir`（None → `cfg.output_dir`；同 base 多次 search 须显式指定）/ `isolate_outputs`（默认 True → `base/<search_id>/<param_id>`）/ `resume`（True → `NotImplementedError`，O-1） |
-| `TrialLedger` | `trials.jsonl`（append-only 逐条 `TrialRecord`）+ `trials.csv`（finalize 由 jsonl 重建）+ `summary.json`（9 键，tmp+replace 原子写）；构造时 jsonl 或 summary 任一已存在 → `ValueError`（D-7 拒绝重复与崩溃残留） |
-| `TrialRecord` | `param_id` / `params` / `status`（success/failed）/ `sharpe`（per-period）/ `error_kind`（exception/no_snapshots/invalid_returns/unknown）/ `param_applied` / `param_fingerprint` / `output_dir` / 起止时间 |
+| `SearchOptions` | `search_id`（None → 自动 `<prefix>-<UTC>-<grid_fp[:8]>`）/ `ledger_dir`（None → `cfg.output_dir`；同 base 多次 search 须显式指定）/ `isolate_outputs`（默认 True → `base/<search_id>/<param_id>`）/ `resume`（True → `NotImplementedError`，O-1）/ **P-064a 加法**：`provenance: SearchProvenance \| None`、`prereg_path: Path \| None` |
+| `TrialLedger` | `trials.jsonl`（append-only 逐条 `TrialRecord`）+ `trials.csv`（finalize 由 jsonl 重建）+ `summary.json`（9 键，tmp+replace 原子写）；构造时 jsonl 或 summary 任一已存在 → `ValueError`（D-7 拒绝重复与崩溃残留）；P-064a：`append` 对 6 个可选 provenance 键**仅在非 None 时写入**（旧路径 12 键不变） |
+| `TrialRecord` | `param_id` / `params` / `status`（success/failed）/ `sharpe`（per-period）/ `error_kind`（exception/no_snapshots/invalid_returns/unknown）/ `param_applied` / `param_fingerprint` / `output_dir` / 起止时间；**P-064a 加法（默认 None）**：`code_hash` / `model_version` / `prompt_hash` / `temperature` / `data_slice` / `prereg_hash` |
 | 计数口径 | `n_attempts` = 实际执行组合数（**含失败**）；`n_trials` = 成功且 per-period Sharpe 有限；成功但 Sharpe 非有限 → `status="success"` + `error_kind="invalid_returns"`，计入 `summary.n_success_but_invalid` 而不计入 `n_trials` |
 | `summary.backfill` | 扁平 `backfill[param_id]` 5 键：`status`（applied/skipped/failed）+ `manifest_sha256_pre/post` 与 `input_fingerprint_pre/post` **两代哈希**（回填前后各一次；`write_manifest=False` 时全 None 不伪造） |
 | 纯函数 | `sanitize_token`（非 `[A-Za-z0-9._-]` → `_`，发生替换追加 `~<sha8>` 防碰撞）/ `data_fingerprint`（8 数据文件内容 sha256 → 16 hex，缺失记 `<missing>`）/ `param_fingerprint`（规范化 JSON → 12 hex）/ `compute_trial_stats`（仅有限值，σ 用 **ddof=0**） |
@@ -861,6 +862,46 @@ print(batch.last_search)  # SearchSummary：search_id / n_attempts / n_trials / 
 `refresh_results` 复用 `_generate_results` 单真值源（报告 / 声明 / 水印 / manifest 全部二次生成），
 保留首跑 `run_id` / `started_at` / `finished_at`（D-10），`input_fingerprint` 因 `config.trials`
 变化而变——两代指纹由 ledger 记录。`search=None`（默认）时三入口行为逐字不变（INV-1）。
+
+### 13.4 选择偏差固定 N 最小集（`core/selection.py` + `core/negative_control.py`，P-064a）
+
+承接 U-P051b-11 的固定 N 最小集（§14.6 顺序 **M1 → M3 补齐 → M7 → M2**）；P-064b（嵌套 walk-forward）与 P-064c（M4/M5/M6/M8）不在本批。
+
+| 符号 | 口径 |
+|---|---|
+| `ParamDomain` / `HypothesisSpec`（M1） | 离散标量域：`1`/`1.0`/`True` 互异；`expand_candidates()` 按声明顺序笛卡尔积确定枚举；`max_candidates` 先在 `__post_init__` 以 `math.prod` 校验（不物化）；`max_rounds` 仅接受 `1`；`fingerprint` = canonical JSON sha256 前 16 hex |
+| `Preregistration` / `write_preregistration` / `load_preregistration`（M2） | 假设类 + `n_budget` + `metric`（`dsr` / `per_period_sharpe` / `annualized_sharpe`）+ `ConfirmationSet(start,end)` + `created_at`；`prereg.json` 含 `schema_version` + `content_hash`（sha256 64 hex，覆盖全部字段）；写**不可覆盖**（存在即 `PreregError`）；读重算 hash，篡改/损坏/缺键/未知 schema → `PreregError`；搜索绑定（`SearchOptions.prereg_path`，仅 `run_param_grid`）要求候选集与 `expand_candidates()` 全等（顺序无关/重数敏感）、禁窗口键 `start_date`/`end_date`、`end_date` 必填且严格 `< confirm_set.start`（日期严格 `YYYY-MM-DD`）；校验全部先于 `TrialLedger`（fail-fast，零残骸） |
+| `ConfirmationLedger`（M2） | `confirm_access.jsonl` append-only；`consume(prereg_hash, *, actor, at)` 每次读盘；同 hash 二次 → `ConfirmationAlreadyUsedError`（日志不追加）；坏行/缺键 → `PreregError`；`used()` / `records()` 回读；单进程无锁（O-1） |
+| `SearchProvenance` / `TrialRecord` 加法字段（M3） | `SearchProvenance(code_hash, model_version, prompt_hash, temperature, data_slice)` 全可选（默认 None 不伪造）；`TrialRecord` +6 可选字段（含 `prereg_hash`）；`provenance_active = search.provenance is not None or prereg_path 绑定` 门控（旧 `SearchOptions()` JSONL 仍 12 键）；`data_slice` 缺省格式为日期区间 + 分号 + `data_fp=<16hex>`（即 `{start or '*'}..{end or '*'};data_fp=...`，无管道符），`data_fp` 按 trial cfg + 缓存计算；CSV 9 列 / summary 9 键不变；未提升 ledger `schema_version`（旧行兼容 + 新键可选，U-7） |
+| `run_leakage_oracle`（M7①） | 复用 `core.lookahead.check_lookahead`（`delete` 截断未来 + `perturb` 未来行 ×1.5 = 未来扰动测试）：leaky 信号 `data["close"].iloc[-1]` 必须 `detected` 且因果信号（≤cut 尾 3 行均值）必须 `no_difference` 才 `passed=True`；**全 0 / 全 NaN** 退化 → `passed=False`（fail-closed）；非零常数 10.0 被 perturb ×1.5 仍 detected（不属退化）；默认 12 日 × 2 标的 ramp 夹具 |
+| `run_placebo_audit`（M7②） | `n_experiments` × `n_trials` × `n_days` 的零漂移正态收益（`std=0.01`，`default_rng(seed+i)`）→ 每候选 `per_period_sharpe(rf=0)` → 选最大者 → `deflated_sharpe_ratio(...)`；假阳性 = `DSR ≥ 1−alpha`（不是 `corrected`）；`max_rate = min(1.0, alpha + 3·sqrt(alpha(1-alpha)/n))`；`passed = (n_finite == n_experiments) and rate <= max_rate`；`0 < alpha <= 0.5`；默认 200×8×250（实测 0/200、0.19s） |
+| 边界（诚实） | 泄漏 oracle 为抽样检查（继承 `core.lookahead.BOUNDARY`，非全时点无泄漏证明）；安慰剂为统计层，端到端仅 T-19 单夹具（非分布性覆盖）；`ConfirmationSet` 仅区间声明 + 哈希 + 一次性账本，LLM 不可见属流程约束；`code_hash` 等 4 字段由调用方提供（不自动抓 git；U-P064a-2）；确认集 `consume` 接入 holdout 评估入口属 P-064b/后续（U-P064a-1） |
+
+```python
+from pathlib import Path
+from core.selection import (
+    ParamDomain, HypothesisSpec, ConfirmationSet, Preregistration,
+    write_preregistration, ConfirmationLedger,
+)
+from core.trial_ledger import SearchOptions, SearchProvenance
+
+spec = HypothesisSpec(
+    "grid-tc", (ParamDomain("target_count", (1, 2)),), max_candidates=2,
+)
+prereg = Preregistration(
+    "reg-1", spec, n_budget=2, metric="dsr",
+    confirm_set=ConfirmationSet("2025-01-01", "2025-06-30"), created_at="2026-12-16",
+)
+write_preregistration(Path("research/prereg.json"), prereg)
+batch.run_param_grid(
+    {"target_count": [1, 2]},
+    search=SearchOptions(
+        ledger_dir=Path("output/ledger"), prereg_path=Path("research/prereg.json"),
+        provenance=SearchProvenance(code_hash="abc123"),
+    ),
+)
+# 确认集评估前仅一次：ConfirmationLedger(Path("confirm_access.jsonl")).consume(prereg.fingerprint, actor="reviewer", at="2026-12-16")
+```
 
 ---
 
