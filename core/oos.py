@@ -30,7 +30,14 @@ from core.metrics import MetricsResult, compute_metrics
 from core.strategy import BacktestAdapter, Strategy
 from core.walk_forward import WalkForwardSplitter
 
-__all__ = ["OOSReport", "WindowOutcome", "run_engine", "evaluate_strategy", "to_evidence"]
+__all__ = [
+    "OOSReport",
+    "WindowOutcome",
+    "run_engine",
+    "run_engine_with_trades",
+    "evaluate_strategy",
+    "to_evidence",
+]
 
 MIN_CAPITAL = 1_000_000.0
 DEFAULT_INITIAL_CAPITAL = 10_000_000.0
@@ -79,17 +86,17 @@ def _validate_capital(initial_capital: float) -> float:
     return capital
 
 
-def run_engine(
+def _execute_engine(
     dm: "IDataManager",
     weights: pd.DataFrame,
     *,
     initial_capital: float = DEFAULT_INITIAL_CAPITAL,
-) -> pd.Series:
-    """以目标权重跑一次完整回测，返回逐日组合价值（DESIGN D6.2 规格）。
+    include_trades: bool = False,
+) -> tuple[pd.Series, Optional[pd.DataFrame]]:
+    """共享回测执行：旧 ``run_engine`` 的配置/临时目录/校验逐字不变。
 
-    Raises:
-        LifecycleError: ``initial_capital < 1e6``（最低佣金主导成本结构，N-4）；
-            或引擎未产生快照。
+    ``include_trades=False`` 时不触碰 ``executor``/``trade_log``（旧路径调用
+    轨迹与异常面不变）；为 True 时经 :func:`_extract_trades` 追加交易明细。
     """
     capital = _validate_capital(initial_capital)
     cfg = BacktestConfig(
@@ -116,7 +123,63 @@ def run_engine(
         pv = results.get("portfolio_value")
         if not isinstance(pv, pd.Series) or pv.empty:
             raise LifecycleError("回测未产生组合价值序列")
-        return pv.astype(float).copy()
+        series = pv.astype(float).copy()
+        if not include_trades:
+            return series, None
+        return series, _extract_trades(engine)
+
+
+def _extract_trades(engine: BacktestEngineV2) -> pd.DataFrame:
+    """取执行器交易账本 DataFrame（空/无 executor → 既有 8 列空表）。"""
+    executor = getattr(engine, "executor", None)
+    trade_log = getattr(executor, "trade_log", None) if executor is not None else None
+    if trade_log is None:
+        return pd.DataFrame(
+            columns=[
+                "date",
+                "stock",
+                "side",
+                "quantity",
+                "price",
+                "amount",
+                "cost",
+                "net_amount",
+            ]
+        )
+    frame: Any = trade_log.get_trades_df()
+    if not isinstance(frame, pd.DataFrame):
+        raise LifecycleError("trade_log.get_trades_df 未返回 DataFrame")
+    return frame
+
+
+def run_engine(
+    dm: "IDataManager",
+    weights: pd.DataFrame,
+    *,
+    initial_capital: float = DEFAULT_INITIAL_CAPITAL,
+) -> pd.Series:
+    """以目标权重跑一次完整回测，返回逐日组合价值（DESIGN D6.2 规格）。
+
+    Raises:
+        LifecycleError: ``initial_capital < 1e6``（最低佣金主导成本结构，N-4）；
+            或引擎未产生快照。
+    """
+    pv, _ = _execute_engine(dm, weights, initial_capital=initial_capital, include_trades=False)
+    return pv
+
+
+def run_engine_with_trades(
+    dm: "IDataManager",
+    weights: pd.DataFrame,
+    *,
+    initial_capital: float = DEFAULT_INITIAL_CAPITAL,
+) -> tuple[pd.Series, pd.DataFrame]:
+    """加法出口：返回 ``(pv, trades_df)``，供 P-064b 默认评估器统计交易笔数。"""
+    pv, trades_df = _execute_engine(
+        dm, weights, initial_capital=initial_capital, include_trades=True
+    )
+    assert trades_df is not None
+    return pv, trades_df
 
 
 def _segment(pv: pd.Series, start: pd.Timestamp, end: pd.Timestamp, w: int) -> pd.Series:

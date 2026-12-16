@@ -903,6 +903,42 @@ batch.run_param_grid(
 # 确认集评估前仅一次：ConfirmationLedger(Path("confirm_access.jsonl")).consume(prereg.fingerprint, actor="reviewer", at="2026-12-16")
 ```
 
+### 13.5 嵌套 walk-forward 增量（`core/nested_walk_forward.py` + `core/oos.py` 加法，P-064b）
+
+承接 U-P051b-11 / U-1 B1c 第二批（P-064a 固定 N 最小集之后；P-064c M4/M5/M6/M8 不在本批）。
+
+| 符号 | 口径 |
+|---|---|
+| `PurgedWalkForwardSplitter` / `PurgedWalkForwardWindow` | rolling-only（`method != "rolling"` 拒绝）；`dates` 须单调递增无重复（真实交易日历切片，非 `freq="B"` 重建）；`min_step = train_size+purge_gap+test_size+embargo`，`step_size < min_step` 拒绝；窗内 purge 精确 `test_start_idx - train_end_idx - 1 == purge_gap`，下折 train start ≥ 前折 test_end+1+embargo；尾部 `skipped_tail_count` / `tail_skip_reason`（`insufficient_dates` / `tail_too_short`）；`split()` / `get_n_splits()` / `get_window(i)` |
+| `EvidenceKind` / `FoldEvidence` / `FoldSkip` | 三类证据行 `selected`/`cross`/`benchmark`；`FoldEvidence` 跨字段约束 `(metrics is None) == (skipped_reason != "")` 且跳过时 `trades=None`；`to_dict` 固定 8 键（metrics None 保持 None；非有限 → `NestedWalkForwardError`）；`FoldSkip(fold_index|None, reason)` |
+| `robust_score` | `w_median×median + w_worst×min`（默认 `(0.6, 0.4)` 参数化；权重 len 2/非 bool 有限非负/和≈1 容差 1e-9）；空 → None；非法（含非可迭代）→ `NestedWalkForwardError` |
+| `NestedReport` | `evidences` 事实源 + orchestrator 快照字段（`aggregate`/`robust_score`/`robust_weights`/`total_trades`/`global_skips`）+ 派生 `selected_evidences`/`valid_folds`/`positive_folds`（`total_return>0`）/`positive_fold_ratio`/`skipped_folds`；`aggregate` 按 fold 升序 `_chain_segments` 同口径串联；`total_trades` 仅全部有效折非 None 求和否则 None；`evaluate_release_gate(criteria=None)` 便捷委托；`to_dict` JSON 安全（非有限 fail loud） |
+| `ReleaseGateInput` / `ReleaseGateCriteria` / `ReleaseDecision` / `evaluate_release_gate` | 五项门槛默认 `min_valid_folds=2` / `min_positive_fold_ratio=2/3` / `min_oos_sharpe=0.5` / `max_oos_max_drawdown=0.25` / `min_trades=60`（全部参数化）；全部 inclusive；固定顺序 `valid_folds → positive_fold_ratio → oos_sharpe → oos_max_drawdown → trades`；None/NaN/Inf/负回撤 fail-closed；`valid_folds==0` 精确产出 `("valid_folds","positive_fold_ratio")`；`ReleaseDecision.to_dict` 非有限归一 None；`ReleaseDecision.__post_init__` 轻量类型校验 |
+| `FoldEvaluation` / `run_nested_walk_forward` | `FoldEvaluation(pv: Series|None, trades: int|None, skipped_reason)`；orchestrator：inner 折仅基于 outer train（越界即 `NestedWalkForwardError`）；内层候选得分 = 有效 inner 折 `getattr(metrics, selector)` 均值（`selector ∈ {"sharpe_ratio","total_return"}`），strict `>` 平分按声明顺序；`winners[j]` 记录后 outer 仅评估胜出者一次；cross 仅其他折胜出候选（声明顺序，排除同折胜出者）；benchmark 独立不参与选择/聚合/门槛；跳过原因 `insufficient_inner_windows` / `no_valid_candidate` / `window_too_short` / `invalid_metrics` / 自定义；缓存键必含 `candidate_id`（inner `("inner", cid, j, k, test_start, test_end)`；outer/cross `("outer", cid, j)`；benchmark `("outer", benchmark_id, j)`）；无 outer 窗 → 空报告 + `global_skips=(FoldSkip(None,"insufficient_outer_windows"),)` |
+| `BacktestFoldEvaluator` | 默认评估器：每候选一次全样本因果回测并缓存 `(pv, trades_df, trade_dates, warmup)`；`warmup=min_history+1`；`signal` 缺省全 True、`tradable` 透传；切片同 `core.oos._segment`（左锚点 clamp 到 warmup，`searchsorted(test_end, side="right")`）；trades 统计 test 窗闭区间成交行数（空表→0，非空缺 date 列/不可解析 → 域错误）；pv 索引：单调递增 + 前 `len(dates)` 项等于交易日历 + 尾部至多 1 条末日重复快照（DV-3 引擎收尾快照，与 `_segment` 同口径） |
+| `core/oos.py` 加法：`run_engine_with_trades` | 与 `run_engine` 共享 `_execute_engine(..., include_trades=False)`（旧路径不触碰 executor/trade_log，配置/临时目录/异常逐字不变）；`_extract_trades` 取 `engine.executor.trade_log.get_trades_df()`（缺失→8 列空表；非 DataFrame→`LifecycleError`）；`evaluate_strategy`/`to_evidence` 零改 |
+| 边界（诚实） | 默认评估器复用单次全样本因果回测 + 切片，非逐折独立资金重置/策略重训（`Strategy` 协议无 fit，O-1）；splitter 仅 rolling（O-3）；报告/证据不落盘（O-2）；不接 P-064a `ConfirmationLedger`/`HypothesisSpec`（D-14，U-P064a-1 继续 pending 且触发条件收窄为首个确认集/holdout 入口）；不改声明层/水印（O-5）；TSP 仅思想、零代码复制（Tivelo PolyForm Noncommercial）；默认值/权重/门槛为参数化协议参数（D-11） |
+
+```python
+from core.nested_walk_forward import (
+    BacktestFoldEvaluator, FoldEvaluation, PurgedWalkForwardSplitter,
+    run_nested_walk_forward,
+)
+
+outer = PurgedWalkForwardSplitter(dates, train_size=252, test_size=63, purge_gap=5, embargo=5)
+evaluator = BacktestFoldEvaluator(dm, {"base": strategy}, min_history=20)
+report = run_nested_walk_forward(
+    ["base", "candidate"],
+    outer_splitter=outer,
+    inner_splitter_factory=lambda train: PurgedWalkForwardSplitter(
+        train, train_size=126, test_size=63, purge_gap=5, embargo=5
+    ),
+    evaluate=evaluator,
+    benchmark_id="benchmark",  # 可选：独立对照，不占候选名额
+)
+decision = report.evaluate_release_gate()  # 五项门槛默认/自定义 criteria
+```
+
 ---
 
 ## 14. 项目运行方式
