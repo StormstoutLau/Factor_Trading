@@ -614,4 +614,4 @@ class StrategyAllocatorPolicy:
 | **U-P064c-10** | **已关闭（2026-12-17）** | 零新依赖（`pyproject.toml`/`uv.lock`/`.github/` 零 diff）；成本已披露（§3.2 Q1/Q2）；新测试独立 2 文件 24 例 + 低规模合成夹具；门禁终态 collect **2038** / 全量 **2037 passed + 1 skipped** / mypy **178·0**（无 numba 基线口径）/ black **384** / lint **3 kept** / lock exit 0 / 覆盖 **94%·100%** / golden **25** 零重录（CHECKLIST §10.1/§12.7） |
 | **U-P064c-11** | **已关闭（2026-12-17）** | 不改 P-064a/b 既有契约（`core/selection.py`/`core/negative_control.py`/`core/nested_walk_forward.py`/`core/oos.py`/`core/trials.py` 等零 diff；`NestedReport`/`ReleaseGate`/`ConfirmationLedger`/`HypothesisSpec` 零改）；M4 sidecar 从 `_run_search` 现有 `snapshot_returns` 中间量 opt-in 产出；M5 共享 `read_trial_returns`/直接矩阵；旧观察项 U-P064a-1/O-P064a-3/O-P064b-1..5 保持原状态 |
 
-- **最终状态**：D-1..D-14 / INV-1..INV-12 / 接口 18 项 / T-1..T-24 / L1..L10 / N-1..N-8 / O-1..O-8 不变；U-P064c-1..11 全部闭合；**提交已获用户授权（2026-12-17）**。
+- **最终状态**：D-1..D-14 / INV-1..INV-12 / 接口 18 项 / T-1..T-24 / L1..L10 / N-1..N-8 / O-1..O-8 不变；U-P064c-1..11 全部闭合；**已提交并推送 origin/master（提交 8951e12，0097f7a..8951e12；2026-12-17 用户授权）**；O-1..O-8 已在 PROGRESS §1.4 建行（O-P064c-1..8，见 PROGRESS §3.169）。

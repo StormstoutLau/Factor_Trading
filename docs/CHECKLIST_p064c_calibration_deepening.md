@@ -2,7 +2,7 @@
 
 > **批次**：P-064c（P-064 三批拆分之第三批；U-1 用户裁决 2026-12-16 = B1c）
 > **日期**：2026-12-16
-> **状态**：**Step 7-10 完成（2026-12-16）**。Step 8 一致性校验 **PASS（0 P1 / 0 P2 / 3 P3 全落回，§11；机械校验探针 `%TEMP%\p064c_step8\` FAILS=0）**，放行 Step 9。**Step 9 TDD 落码完成**（§10）：C-1..C-5 落盘；S1 红（2 collection errors / exit 2）→ S3 绿 **24 passed**；门禁全绿：collect **2038** / 全量 **2037 passed + 1 skipped**（454.77s）/ mypy **178 files 0** / black **384 unchanged** / lint-imports **3 kept** / `uv lock --check` exit 0 / 新模块覆盖 **93% · 100%** / golden **25** 零重录；T-R **137 passed**（DV-5 环境事实如实披露）。**Step 10 独立审查验收完成**（§12）：独立只读子代理 ADD 四阶段审计 **PASS-WITH-COMMENTS（0 P1 / 2 P2 / 8 P3）**——P2-1/P2-2 与 P3-1..P3-5 落回（代码 + 测试 + DESIGN §14 / IMPL §13 契约回写），P3-6..P3-8 文档化处置；修复后复跑全门禁见 **§10.1**（落码终态 `core/calibration.py` 771 行、`agents/calibration_adapter.py` 154 行、新测试 919 / 867 行·24 例；2026-12-17 复核补丁 §12.7）。**已提交（2026-12-17 用户授权；本地 commit，未 push）；U-P064c-10/11 已于 2026-12-17 关闭（§12.8）**。承接 [DESIGN_p064c](DESIGN_p064c_calibration_deepening.md)（Step 4 反方复审 **PASS-WITH-COMMENTS 0 P1/0 P2/4 P3 全落回**，DESIGN §13）与 [IMPL_p064c](IMPL_p064c_calibration_deepening.md)（Step 6 实施复审 **PASS-WITH-COMMENTS 0 P1/0 P2/3 P3 全落回，放行 Step 7**，IMPL §12）。
+> **状态**：**Step 7-10 完成（2026-12-16）**。Step 8 一致性校验 **PASS（0 P1 / 0 P2 / 3 P3 全落回，§11；机械校验探针 `%TEMP%\p064c_step8\` FAILS=0）**，放行 Step 9。**Step 9 TDD 落码完成**（§10）：C-1..C-5 落盘；S1 红（2 collection errors / exit 2）→ S3 绿 **24 passed**；门禁全绿：collect **2038** / 全量 **2037 passed + 1 skipped**（454.77s）/ mypy **178 files 0** / black **384 unchanged** / lint-imports **3 kept** / `uv lock --check` exit 0 / 新模块覆盖 **93% · 100%** / golden **25** 零重录；T-R **137 passed**（DV-5 环境事实如实披露）。**Step 10 独立审查验收完成**（§12）：独立只读子代理 ADD 四阶段审计 **PASS-WITH-COMMENTS（0 P1 / 2 P2 / 8 P3）**——P2-1/P2-2 与 P3-1..P3-5 落回（代码 + 测试 + DESIGN §14 / IMPL §13 契约回写），P3-6..P3-8 文档化处置；修复后复跑全门禁见 **§10.1**（落码终态 `core/calibration.py` 771 行、`agents/calibration_adapter.py` 154 行、新测试 919 / 867 行·24 例；2026-12-17 复核补丁 §12.7）。**已提交并推送 origin/master（2026-12-17 用户授权；提交 8951e12，0097f7a..8951e12）；U-P064c-10/11 已于 2026-12-17 关闭（§12.8）；收口 T3 见 §12.9**。承接 [DESIGN_p064c](DESIGN_p064c_calibration_deepening.md)（Step 4 反方复审 **PASS-WITH-COMMENTS 0 P1/0 P2/4 P3 全落回**，DESIGN §13）与 [IMPL_p064c](IMPL_p064c_calibration_deepening.md)（Step 6 实施复审 **PASS-WITH-COMMENTS 0 P1/0 P2/3 P3 全落回，放行 Step 7**，IMPL §12）。
 > **上游**：[DESIGN_p064c](DESIGN_p064c_calibration_deepening.md)（§3 D-1..D-14 / §5 INV-1..INV-12 / §6 接口 18 项 / §7 T-1..T-24 / §8 L1..L10 / §9 N-1..N-8 / §10 O-1..O-8 / §13 Step 4 复审）；[IMPL_p064c](IMPL_p064c_calibration_deepening.md)（C-1..C-5 / S0-S4 / §4 接口 18 项签名+回退点 / §5 夹具表 / §7 低效 10 行 / §8 DV-1..DV-5 / §9 N-1..N-8 / §10 版本核验 / §11 外部复用五节 / §12 Step 6 复审）；[RESEARCH_p064c](RESEARCH_p064c_calibration_deepening.md)（Step 1-2 + §8.2 裁决 + §8.3 关闭；**U-P064c-1..9 已裁决采纳修订建议、U-P064c-10/11 已于 2026-12-17 关闭（§12.8）**）；[RESEARCH_p064c_step3_supplement](RESEARCH_p064c_step3_supplement.md)（S18-S30 / Q1-Q3）
 > **下游**：`docs/CHECKLIST_p064c` 本文件 → Step 8 一致性校验（**完成，§11**）→ Step 9 TDD 落码（**完成，§10**）→ Step 10 独立审查验收（**完成，§12；修复后复跑 §10.1**）
 > **基线**：`25c4ab2`（代码与 `0097f7a` 相同；工作树 7 个文档项：`M docs/PROGRESS.md`、`M docs/RESEARCH_p064_selection_bias_mechanisms.md`、`?? docs/RESEARCH_p064c_calibration_deepening.md`、`?? docs/RESEARCH_p064c_step3_supplement.md`、`?? docs/DESIGN_p064c_calibration_deepening.md`、`?? docs/IMPL_p064c_calibration_deepening.md`、`?? docs/CHECKLIST_p064c_calibration_deepening.md`（本文件））；collect **2014**（本轮复核 5.06s）/ 全量 **2013 passed + 1 skipped** / mypy **176 files 0** / black **380 unchanged** / lint-imports **3 kept** / `uv lock --check` exit 0 / `-k golden` **25**（后五项沿用 P-064b 终态，纯文档步未重跑，E5 披露）。
@@ -166,7 +166,7 @@
 | **DOC2** | `docs/CODE_WIKI.md` 增补 `core/calibration.py` / `agents/calibration_adapter.py` / `SearchOptions.persist_returns` 等条目 | diff | ✅（见 §10） |
 | **DOC3** | `docs/PROGRESS.md` §1.4 P-064c 行 + §3.168 追加 Step 7-10 记录；`docs/RESEARCH_p064_selection_bias_mechanisms.md` §1.4/下游同步；RESEARCH_p064c/supplement 状态同步 | diff | ✅（见 §10） |
 | **DOC4** | 四文档头部状态收口（RESEARCH_p064c / DESIGN_p064c / IMPL_p064c / CHECKLIST_p064c） | diff | ✅（见 §10） |
-| **DOC5** | 提交状态：**已提交（2026-12-17 用户授权「提交并关闭 U-P064c-10/11」；本地 commit，未 push）**；U-P064c-10/11 已关闭（§12.8） | `git status` / 对话记录 | ✅ 已提交/已关闭（§12.8） |
+| **DOC5** | 提交状态：**已提交并推送 origin/master（2026-12-17 用户授权「提交并关闭 U-P064c-10/11」+「推送到远程」；提交 8951e12，0097f7a..8951e12）**；U-P064c-10/11 已关闭（§12.8）；收口 T3 见 §12.9 | `git status` / 对话记录 | ✅ 已提交并推送/已关闭（§12.8） |
 
 ---
 
@@ -234,7 +234,7 @@
   - E5 未重放项：全量覆盖率（`--cov=core --cov=live ... --cov-fail-under=85`）未重采（仅两新模块单测覆盖率 93%/100% 实测）；其余门禁（collect/全量/mypy/black/lint/lock/golden/T-R）均在本地实际运行。
   - warning 披露：本批 12 warnings（既有 `UniverseFilterConfig` DeprecationWarning + Matplotlib `max_open_warning` RuntimeWarning），全量 427 warnings 均为既有告警面；未见本批新增 warning 类别。
   - 环境事实已在 DV-5 如实披露（uv 同步清理 numba → 恢复；mypy 按基线无 numba 口径复跑；`.venv` 非仓库文件，仓库内零副作用）。
-  - 闭合状态：U-P064c-10/11 已于 2026-12-17 关闭（§12.8）；M6/M8/M5 路线①③不落码；Step 10 独立审计已执行（§12）且复核补丁见 §12.7；已提交（2026-12-17 用户授权）。
+  - 闭合状态：U-P064c-10/11 已于 2026-12-17 关闭（§12.8）；M6/M8/M5 路线①③不落码；Step 10 独立审计已执行（§12）且复核补丁见 §12.7；已提交并推送 origin/master（2026-12-17 用户授权；提交 8951e12，0097f7a..8951e12）。
 
 ### 10.1 最终复跑（Step 10 修复后；2026-12-16 实测）
 
@@ -255,7 +255,7 @@
 - **落码终态**：`core/calibration.py` **771 行**、`agents/calibration_adapter.py` **154 行**、`tests/test_p064c_calibration.py` **919 行 / 14 例**、`tests/test_p064c_ensemble.py` **867 行 / 10 例**（2026-12-17 复核补丁后）；`git diff --numstat` → `core/trial_ledger.py` **+7 / −0**、`batch_backtest/engine.py` **+18 / −0**（Step 10 修复与复核补丁未触及此二文件）✅
 - **改动面复核**：`git status --porcelain` 仅 `M CHANGELOG.md`、`M batch_backtest/engine.py`、`M core/trial_ledger.py`、`M docs/CODE_WIKI.md`、`M docs/PROGRESS.md`、`M docs/RESEARCH_p064_selection_bias_mechanisms.md` + 9 个 `??`（2 新源码 + 2 新测试 + 5 份 P-064c 文档）；HEAD `25c4ab2`，**未提交** ✅
 - **瞬态观察（如实披露）**：一次本批复跑中 T-12 出现 `RuntimeError: trial ledger 写入失败（登记即承诺，中止）: [Errno 2] No such file or directory: ...\pytest-198\test_t12_engine_opt_in_sidecar0\ledger-on\trials.csv`（Windows 临时目录瞬态 ENOENT）；该用例单跑 `1 passed in 10.06s`、随后两文件复跑 `24 passed`、全量复跑 `2037 passed`——**未改任何代码**，记为环境瞬态，不计入门禁失败。
-- **闭合更新**：U-P064c-10 / U-P064c-11 已于 2026-12-17 关闭（§12.8）；M6/M8/M5 路线①③不落码；**已提交（2026-12-17 用户授权）**。
+- **闭合更新**：U-P064c-10 / U-P064c-11 已于 2026-12-17 关闭（§12.8）；M6/M8/M5 路线①③不落码；**已提交并推送 origin/master（2026-12-17 用户授权；提交 8951e12，0097f7a..8951e12）**。
 
 ---
 
@@ -348,7 +348,7 @@
 - **不可达防御分支**：`participation_ratio` 分母非正（`corr` 对角恒为 1 ⇒ `Σλ² > 0`）、`run_no_regret_ensemble` 组合收益非有限（simplex 权重 + 有限输入 ⇒ 凸组合有界）——如实披露为不可达，不造测试。
 - **P3-3 边界**：结果对象仅承诺**输入隔离**，不承诺自身不可变（pandas 3.0 CoW）。
 - **复核补丁（2026-12-17）**：审查意见复核发现原落回中 2 处需订正/补漏——① P2-2 方向表述错误（`n_eff` 越大 DSR 越低，吸附是还原精确公式值、非保守化）；② P2-1 残余 `object` 容器数值/布尔索引仍静默 epoch。已修复并复跑，详见 §12.7。
-- **闭合更新**：U-P064c-10 / U-P064c-11 已于 2026-12-17 关闭（§12.8）；**已提交（2026-12-17 用户授权）**。
+- **闭合更新**：U-P064c-10 / U-P064c-11 已于 2026-12-17 关闭（§12.8）；**已提交并推送 origin/master（2026-12-17 用户授权；提交 8951e12，0097f7a..8951e12）**。
 
 ### 12.6 放行判定
 
@@ -374,7 +374,7 @@
   - mypy：as-is 仅既有 `core/engine_v3_vector.py:94` `no-redef`（零 diff、非本批引入）；无 numba 基线口径 **`Success: no issues found in 178 source files`**（numba 已恢复 0.68.1）✅
   - black **384 files would be left unchanged**、lint **3 kept, 0 broken**、`uv lock --check` exit 0 ✅
 - **终态行数**：`core/calibration.py` **771**（+9）、`agents/calibration_adapter.py` **154**、`tests/test_p064c_calibration.py` **919**（+7）、`tests/test_p064c_ensemble.py` **867**；`core/trial_ledger.py` +7/−0、`batch_backtest/engine.py` +18/−0 未变；改动面仍为 6 M + 9 ??（HEAD `25c4ab2`，**未提交**）。
-- **结论**：原独立审查意见（PASS-WITH-COMMENTS，0 P1 / 2 P2 / 8 P3）**成立且维持**；复核补丁仅订正回写表述与补 P2-1 残余，不改变契约、接口、测试编号与门禁目标；U-P064c-10/11 已于 2026-12-17 关闭（§12.8）；已提交（2026-12-17 用户授权）。
+- **结论**：原独立审查意见（PASS-WITH-COMMENTS，0 P1 / 2 P2 / 8 P3）**成立且维持**；复核补丁仅订正回写表述与补 P2-1 残余，不改变契约、接口、测试编号与门禁目标；U-P064c-10/11 已于 2026-12-17 关闭（§12.8）；已提交并推送 origin/master（2026-12-17 用户授权；提交 8951e12，0097f7a..8951e12）。
 
 ### 12.8 U-P064c-10/11 关闭与提交（2026-12-17，用户指令「提交并关闭 U-P064c-10/11」）
 
@@ -385,5 +385,10 @@
 | **U-P064c-10** | **已关闭（2026-12-17）** | 零新依赖（`pyproject.toml`/`uv.lock`/`.github/` 零 diff，无 `arch`/`pyarrow`/`fastparquet`）；成本已披露（DESIGN §3.2 Q1/Q2）；新测试独立 2 文件 24 例 + 低规模合成夹具；门禁终态 collect **2038** / 全量 **2037 passed + 1 skipped**（322.28s）/ mypy **178·0**（无 numba 基线口径；as-is 仅既有 `core/engine_v3_vector.py:94`）/ black **384** / lint **3 kept** / lock exit 0 / 覆盖 **94%·100%** / golden **25** 零重录（§10.1/§12.7） |
 | **U-P064c-11** | **已关闭（2026-12-17）** | 不改 P-064a/b 既有契约（`core/selection.py`/`core/negative_control.py`/`core/nested_walk_forward.py`/`core/oos.py`/`core/trials.py` 等零 diff；`NestedReport`/`FoldEvidence`/`ReleaseGate`/`ConfirmationLedger`/`HypothesisSpec` 零改）；M4 sidecar 从 `_run_search` 现有 `snapshot_returns` 中间量 opt-in 产出；M5 共享 `read_trial_returns`/直接矩阵；未使用 `NestedReport` 逐折 `pv`；旧观察项 U-P064a-1/O-P064a-3/O-P064b-1..5 保持原状态（不夹带修复） |
 
-- **提交**：2026-12-17 用户指令「提交并关闭 U-P064c-10/11」授权提交；本次提交含 C-1..C-5 + 文档 + 复核补丁 + 关闭记录（HEAD `25c4ab2` 之后）；**本地 commit，未 push（未显式要求）**。
+- **提交与推送**：2026-12-17 用户指令「提交并关闭 U-P064c-10/11」授权提交，随后用户指令「推送到远程」授权推送；提交 `8951e12`（`feat(p064c)`，15 files +5524/−2，含 C-1..C-5 + 文档 + 复核补丁 + 关闭记录，HEAD `25c4ab2` 之后），推送 `origin/master`（`0097f7a..8951e12`）。
 - **闭合状态**：U-P064c-1..9（2026-12-16 裁决）+ U-P064c-10/11（2026-12-17 关闭）全部闭合；P-064c 十步流程闭环完成。
+
+### 12.9 P-064c 收口 T3（2026-12-17，用户指令「先执行 T3 台账收口」，纯文档）
+
+- **范围**：推送状态回写（提交 `8951e12`，推送 `origin/master` `0097f7a..8951e12`）；`PROGRESS §1.4` 紧跟 P-064c 行新增 **O-P064c-1..8**（均观察/P3，逐项对应 DESIGN §10 O-1..O-8）；伞形项 `U-P051b-11` 与 `P-064` 标记 done（三批 `eefb781`/`0097f7a`/`8951e12` 全部落地并推送）；`O-P062-5` 更新为「pending / 部分承接」（P-064c M4 核心能力已交付，`evaluate_trials`/声明接线待 B-7b）；台账记录见 `PROGRESS §3.169`。
+- **边界与证据**：零代码 / 零测试 / 零门禁 / 零依赖（纯文档 9 文件；未跑门禁，E5 披露；锚点 @`8951e12`）。
