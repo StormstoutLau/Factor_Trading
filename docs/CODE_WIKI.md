@@ -939,6 +939,48 @@ report = run_nested_walk_forward(
 decision = report.evaluate_release_gate()  # 五项门槛默认/自定义 criteria
 ```
 
+### 13.6 校正深化：收益 sidecar + `N_eff` + M5 路线② no-regret 集成（`core/calibration.py` + `agents/calibration_adapter.py`，P-064c）
+
+承接 U-P051b-11 / U-1 B1c 第三批（M4+M5 核心；M6 延后 B-5a、M8 文档流程 B-6a、声明/水印 B-7a 不动；P-064a/b 不重开）。
+
+| 符号 | 口径 |
+|---|---|
+| `CalibrationError` / `RETURNS_SIDECAR` / `RETURNS_SCHEMA_VERSION` / `NEFF_METHODS` | `CalibrationError(ValueError)` 新模块统一域错误；sidecar 文件名 `"returns.npz"`、schema 版本 `1`；估计器方法元组 `("li_ji","participation_ratio","onc")`（method 必填无默认） |
+| `TrialReturns` | frozen dataclass：`search_id`/`param_ids`（非空唯一 str tuple）/`dates`/`values`（K×T float64、finite、C-contiguous 只读副本）；行=trial、列=时间；不补零/不截断。**Step 10**：`dates` 必须为日期索引（`DatetimeIndex`/`datetime64`/日期字符串）——数值/布尔索引（含 `pd.Series` 默认 `RangeIndex` 与 `object` 容器内数值/布尔元素，后者 2026-12-17 复核补漏）一律 `CalibrationError`（否则被 pandas 静默解释为 1970 epoch ns）；`values` **逐元素拒绝 bool**（纯 bool 数组 / object 混 bool / 嵌套 list 含 bool） |
+| `trial_returns_from_series` / `write_trial_returns` / `read_trial_returns` | 纯构造（`(param_id, Series)` 序列，索引逐位一致）；compressed npz 恰 5 键（`schema_version` int64 0-d / `search_id` 0-d Unicode / `param_ids` 1-d Unicode / `dates` `datetime64[ns]` / `values` float64），`allow_pickle=False`、tmp+replace、拒绝覆盖、失败清理 tmp；缺文件 `FileNotFoundError`、schema 不符 `CalibrationError`。**Step 10**：读侧**强制存储 dtype**（`int64` 0-d / `datetime64[ns]` / `float64` 2D；`int32`·`datetime64[s]`·`int64`·`float32`·`bool` 一律拒绝，不再宽松转 float64） |
+| `NeffEstimate` / `estimate_neff` / `compare_neff_estimators` | `n_eff ∈ [1, n_trials]`、`to_dict()` JSON-safe；`estimate_neff(returns, *, method, repeat=5, seed=42)`：`li_ji`=Σf(\|λ\|)（`f(x)=I(x≥1)+(x−floor x)`；**Step 10** 先做特征值取整吸附 `\|λ−round(λ)\|<1e-9 → round(λ)`，因 `f` 在整数左侧有 ≈1 阶跃，退化输入会被静默放大 `n_eff`（偏离精确公式值、DSR 被过度惩罚），吸附使 `Σf` 单调不增、还原精确公式值（非保守化），公式不变）、`participation_ratio`=(Σλ)²/Σλ²、`onc`=ONC 风格基聚类简化版（`D=sqrt(0.5(1−ρ))`、`KMeans(n_init=1, random_state=(seed*7919+k*1009+r*13)%(2**32−1))`、手算 silhouette `q=E[S]/sqrt(V[S])`、k=2..K−1、无高层再聚类；**sklearn 仅 `_estimate_onc_k` 函数体内懒加载**）；`compare_neff_estimators` 按传入顺序并列、相关矩阵只算一次 |
+| `deflated_sharpe_ratio_effective` | `(returns, *, n_eff, n_trials, trial_sharpe_ratio_std, risk_free_rate=0.0) -> float`；`n_eff∈[1,n_trials]` fail-loud（不 clamp）；`SR0=expected_max_sharpe_ratio(n_eff, sigma, 0.0)`；`n_eff==n_trials` 时与旧 `deflated_sharpe_ratio` 逐位相等；旧 `core/trials.py` 零改 |
+| `NoRegretPolicy` / `NoRegretEnsembleResult` / `run_no_regret_ensemble` | M5 路线②：Protocol（`name`/`parameters`/`update(period_returns, *, date=None)`）；结果 frozen 七字段（`param_ids`/`dates`/`weights_history`(T,K)/`portfolio_returns`/`final_weights`/`policy_name`/`parameters`）+ `to_dict()` JSON-safe；司机无前视（`weights_history[t]=w_t`、`portfolio_returns[t]=w_t·r_t`、`update(r_t)` 后产 `w_{t+1}`、update 恰 T 次、`initial_weights=None`→均匀 1/K）；权重 simplex 校验 1±1e-6；`policy.update` 异常原样传播。**Step 10 边界**：结果持有独立副本（输入隔离），但**不承诺结果自身不可变**（pandas 3.0 CoW 下底层只读标记不阻止 `DataFrame`/`Series` 写入）——调用方不得改写结果 |
+| `ALLOWED_ALLOCATOR_TYPES` / `StrategyAllocatorPolicy`（`agents/calibration_adapter.py`） | allowlist `("hedge","ftrl","ucb","mean_variance")`；`StrategyAllocatorPolicy(strategy_names, *, allocator_type="hedge", adapt_meta=True, **allocator_kwargs)`；显式拒绝 `thompson`（全局 `np.random`，O-4）与未知类型（防 manager 静默回退 FTRL）；`name=f"strategy_allocator:{allocator_type}"`；`parameters` 深拷贝（含 `allocator_type`/`adapt_meta`/`allocator_kwargs`；**Step 10**：manager 收**原始 kwargs 深拷贝**，`tuple` 等类型不被 JSON 归一改写，归一副本仅用于对外 `parameters`）；`update` 校验 1D len K/有限/日期 ISO/返回 simplex；agents→core 单向（core 不 import agents） |
+| `SearchOptions.persist_returns` + `_run_search` opt-in | `core/trial_ledger.py`：`persist_returns: bool = False`（末尾字段 + `__post_init__` bool 校验；旧 JSONL 12 键/CSV 9 列/summary 9 键不变）；`batch_backtest/engine.py`：仅有限 Sharpe trial 收集 `returns.copy()`，`compute_trial_stats` 后、finalize 前写 `ledger_dir/returns.npz`；失败包装 `RuntimeError("trial returns sidecar 写入失败（登记即承诺，中止）: ...")`；`n_trials==0` 不写；默认 False 零行为 |
+| 边界（诚实） | M6/M8/M5 路线①③不落码（路线①③仅设计预留契约无代码符号）；`N_eff` 三估计器非 DSR 唯一真理（Li-Ji genomics、PR 谱秩、ONC 简化基聚类 seed 依赖/O-5）；M5 结果非引擎回测净值、不接 `NestedReport`/`ReleaseGate`/报告（O-8）；sidecar 仅 `n_trials>=1`，不支持变长日期/schema 迁移/resume；`N_eff`/method 未写入声明/水印（B-7a，O-7）。**Step 10 独立审查验收**：ADD 四阶段 + RULE-5 复审 PASS-WITH-COMMENTS（0 P1 / 2 P2 / 8 P3），P2-1/P2-2 与 P3-1..P3-5 落回、P3-6..P3-8 文档化处置；契约回写见 DESIGN §14 / IMPL §13，复跑读数见 CHECKLIST §10.1；U-P064c-10/11 已于 2026-12-17 关闭（RESEARCH §8.3 / DESIGN §15）；已提交（2026-12-17 用户授权；本地 commit，未 push） |
+
+```python
+from pathlib import Path
+
+from agents.calibration_adapter import StrategyAllocatorPolicy
+from core.calibration import (
+    deflated_sharpe_ratio_effective,
+    estimate_neff,
+    read_trial_returns,
+    run_no_regret_ensemble,
+)
+from core.trial_ledger import SearchOptions
+
+# 1) opt-in 搜索落 sidecar（默认 False 零行为）
+batch.run_param_grid({"target_count": [1, 2]}, search=SearchOptions(
+    search_id="sid-demo", ledger_dir=Path("outputs/ledger"), persist_returns=True
+))
+
+# 2) 回读 → N_eff → 有效试验数 DSR → M5 路线②（策略名顺序 = param_ids）
+tr = read_trial_returns(Path("outputs/ledger/returns.npz"))
+est = estimate_neff(tr, method="li_ji")  # method 必填；亦可 compare_neff_estimators 并列
+dsr = deflated_sharpe_ratio_effective(
+    tr.values[0], n_eff=est.n_eff, n_trials=len(tr.param_ids), trial_sharpe_ratio_std=0.02
+)
+result = run_no_regret_ensemble(tr, policy=StrategyAllocatorPolicy(list(tr.param_ids), allocator_type="hedge"))
+```
+
 ---
 
 ## 14. 项目运行方式

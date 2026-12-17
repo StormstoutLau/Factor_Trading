@@ -17,6 +17,12 @@ from typing import Any, Optional
 import numpy as np
 import pandas as pd
 
+from core.calibration import (
+    RETURNS_SIDECAR,
+    CalibrationError,
+    trial_returns_from_series,
+    write_trial_returns,
+)
 from core.config import BacktestConfig
 from core.engine_v2 import BacktestEngineV2
 from core.interfaces import IDataManager
@@ -405,6 +411,7 @@ class BatchBacktestEngine:
         backfill: dict[str, dict[str, Any]] = {}
         pre_snapshots: dict[str, tuple[str | None, str | None]] = {}
         invalid = 0
+        persisted_returns: list[tuple[str, pd.Series]] = []
 
         for param_id, params, factory in units:
             started = utc_now_iso()
@@ -444,6 +451,8 @@ class BatchBacktestEngine:
                 if np.isfinite(value):
                     sharpes.append(float(value))
                     sharpe = float(value)
+                    if search.persist_returns:
+                        persisted_returns.append((param_id, returns.copy()))
                 else:
                     invalid += 1
                     error_kind = "invalid_returns"  # status 仍 success（D-3）
@@ -496,6 +505,15 @@ class BatchBacktestEngine:
 
         n_attempts, n_trials = len(units), len(sharpes)
         mean, std = compute_trial_stats(sharpes)
+        if search.persist_returns and persisted_returns:
+            try:
+                payload = trial_returns_from_series(search_id, persisted_returns)
+                write_trial_returns(ledger.ledger_dir / RETURNS_SIDECAR, payload)
+            except (CalibrationError, OSError) as exc:
+                logger.error("trial returns sidecar 写入失败: %s", exc)
+                raise RuntimeError(
+                    f"trial returns sidecar 写入失败（登记即承诺，中止）: {exc}"
+                ) from exc
         if n_trials == 0:
             status = "skipped_no_valid_trials"
             # 成功但无效 → skipped；失败行已在循环内登记，不重建整表（D-4）

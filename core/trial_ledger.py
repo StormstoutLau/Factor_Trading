@@ -169,6 +169,13 @@ class SearchOptions:
     resume: bool = False
     provenance: SearchProvenance | None = None  # P-064a 加法
     prereg_path: Path | None = None  # P-064a 加法（由 batch 层 load/校验）
+    persist_returns: bool = False  # P-064c M4 加法（末尾字段；默认关闭）
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.persist_returns, bool):
+            raise ValueError(
+                f"SearchOptions.persist_returns 必须为 bool，当前={self.persist_returns!r}"
+            )
 
 
 @dataclass(frozen=True)
